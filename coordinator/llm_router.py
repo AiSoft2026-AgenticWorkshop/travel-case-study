@@ -16,6 +16,7 @@ Learn more in the educational guide:
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from typing import Any, Literal, TypeVar
@@ -28,6 +29,7 @@ from shared.telemetry import get_tracer
 T = TypeVar("T", bound=BaseModel)
 ModelTier = Literal["fast", "reasoning"]
 tracer = get_tracer(__name__, service_name="coordinator")
+logger = logging.getLogger("coordinator.llm")
 
 
 def estimate_tokens(text: str) -> int:
@@ -113,17 +115,24 @@ class LLMRouter:
             span.set_attribute("llm.input_messages.1.message.content", user_prompt[:1000])
 
             result_obj: T
+            used_live = False
+            thoughts_text = ""
+            fallback_reason = ""
             if settings.llm_provider == "gemini" and settings.gemini_api_key:
                 try:
-                    result_obj = await self._call_gemini(model_name, prompt_text, response_model)
+                    result_obj, thoughts_text = await self._call_gemini(model_name, prompt_text, response_model)
+                    used_live = True
                 except Exception as exc:
-                    span.set_attribute("llm.fallback_reason", str(exc)[:120])
+                    fallback_reason = str(exc)[:120]
+                    span.set_attribute("llm.fallback_reason", fallback_reason)
                     result_obj = response_model.model_validate(mock_factory())
             elif settings.llm_provider == "openai" and settings.openai_api_key:
                 try:
                     result_obj = await self._call_openai(model_name, pruned_msgs, response_model)
+                    used_live = True
                 except Exception as exc:
-                    span.set_attribute("llm.fallback_reason", str(exc)[:120])
+                    fallback_reason = str(exc)[:120]
+                    span.set_attribute("llm.fallback_reason", fallback_reason)
                     result_obj = response_model.model_validate(mock_factory())
             else:
                 result_obj = response_model.model_validate(mock_factory())
@@ -134,6 +143,9 @@ class LLMRouter:
             rate = 0.00015 if tier == "fast" else 0.0025
             cost_usd = round(((prompt_tokens + completion_tokens) / 1000.0) * rate, 6)
 
+            span.set_attribute("llm.used_live", used_live)
+            if thoughts_text:
+                span.set_attribute("llm.thoughts", thoughts_text[:2000])
             span.set_attribute("llm.prompt_tokens", prompt_tokens)
             span.set_attribute("llm.completion_tokens", completion_tokens)
             span.set_attribute("llm.token_count.prompt", prompt_tokens)
@@ -145,10 +157,26 @@ class LLMRouter:
             span.set_attribute("llm.cost_usd", cost_usd)
             span.set_attribute("llm.latency_ms", latency_ms)
 
+            extra_note = (
+                f" thought={thoughts_text[:120]!r}"
+                if thoughts_text
+                else (f" fallback={fallback_reason!r}" if fallback_reason else "")
+            )
+            logger.info(
+                "[llm] tier=%s model=%s live=%s latency=%.1fms%s",
+                tier,
+                model_name,
+                used_live,
+                latency_ms,
+                extra_note,
+            )
+
             usage = {
                 "tier": tier,
                 "provider": settings.llm_provider,
                 "model": model_name,
+                "used_live": used_live,
+                "thoughts": thoughts_text[:500],
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,
                 "pruned_tokens": dropped_tokens,
@@ -157,21 +185,43 @@ class LLMRouter:
             }
             return result_obj, usage
 
-    async def _call_gemini(self, model_name: str, prompt_text: str, response_model: type[T]) -> T:
+    async def _call_gemini(self, model_name: str, prompt_text: str, response_model: type[T]) -> tuple[T, str]:
         from google import genai
         from google.genai import types
 
         client = genai.Client(api_key=settings.gemini_api_key)
-        response = await client.aio.models.generate_content(
-            model=model_name,
-            contents=prompt_text,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=response_model,
-                temperature=0.1,
-            ),
-        )
-        return response_model.model_validate_json(response.text)
+        config_kwargs: dict[str, Any] = {
+            "response_mime_type": "application/json",
+            "response_schema": response_model,
+            "temperature": 0.1,
+        }
+        thinking_cls = getattr(types, "ThinkingConfig", None)
+        if thinking_cls is not None:
+            config_kwargs["thinking_config"] = thinking_cls(include_thoughts=True)
+
+        try:
+            response = await client.aio.models.generate_content(
+                model=model_name,
+                contents=prompt_text,
+                config=types.GenerateContentConfig(**config_kwargs),
+            )
+        except Exception:
+            if "thinking_config" not in config_kwargs:
+                raise
+            config_kwargs.pop("thinking_config", None)
+            response = await client.aio.models.generate_content(
+                model=model_name,
+                contents=prompt_text,
+                config=types.GenerateContentConfig(**config_kwargs),
+            )
+
+        thoughts: list[str] = []
+        for cand in getattr(response, "candidates", None) or []:
+            content = getattr(cand, "content", None)
+            for part in getattr(content, "parts", None) or []:
+                if getattr(part, "thought", False) and getattr(part, "text", None):
+                    thoughts.append(part.text.strip())
+        return response_model.model_validate_json(response.text), "\n".join(thoughts)
 
     async def _call_openai(
         self, model_name: str, messages: list[dict[str, str]], response_model: type[T]

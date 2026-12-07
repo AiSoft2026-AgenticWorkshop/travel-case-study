@@ -9,6 +9,7 @@ venv/
 
 # Environment & Local Runtime Data
 .env
+.langgraph_api/
 data/checkpoints.db
 data/checkpoints.db-*
 data/calendar_events.json

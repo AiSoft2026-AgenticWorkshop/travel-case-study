@@ -11,6 +11,7 @@ automatically falling back to fixtures if any live call fails or times out.
 from __future__ import annotations
 
 import os
+from datetime import date, timedelta
 from typing import Any
 
 import httpx
@@ -55,6 +56,21 @@ def is_duffel_offer(flight_id: str) -> bool:
     return flight_id in _OFFER_META
 
 
+def _resolve_live_dates(departure_date: str, return_date: str) -> tuple[str, str]:
+    """Shift past fixture dates into the future (`today + 14d`) for live Duffel queries."""
+    try:
+        dep = date.fromisoformat(departure_date)
+        ret = date.fromisoformat(return_date)
+    except ValueError:
+        return departure_date, return_date
+    trip_days = max(1, (ret - dep).days)
+    if dep <= date.today():
+        q_dep = date.today() + timedelta(days=14)
+        q_ret = q_dep + timedelta(days=trip_days)
+        return q_dep.isoformat(), q_ret.isoformat()
+    return departure_date, return_date
+
+
 async def search_duffel_flights(
     destination: str,
     departure_date: str,
@@ -67,11 +83,13 @@ async def search_duffel_flights(
 
     origin_iata = os.getenv("DUFFEL_ORIGIN_IATA", "AMS").strip().upper() or "AMS"
     dest_iata = _DEST_TO_IATA.get(destination.strip().lower(), "IST")
+    query_dep, query_ret = _resolve_live_dates(departure_date, return_date)
+    date_note = f", live_dates={query_dep}..{query_ret}" if query_dep != departure_date else ""
     payload = {
         "data": {
             "slices": [
-                {"origin": origin_iata, "destination": dest_iata, "departure_date": departure_date},
-                {"origin": dest_iata, "destination": origin_iata, "departure_date": return_date},
+                {"origin": origin_iata, "destination": dest_iata, "departure_date": query_dep},
+                {"origin": dest_iata, "destination": origin_iata, "departure_date": query_ret},
             ],
             "passengers": [{"type": "adult"}],
             "cabin_class": "economy",
@@ -130,7 +148,7 @@ async def search_duffel_flights(
                         refundable=not requires_instant,
                         fare_terms=(
                             f"Duffel {mode} ({currency} {offer['total_amount']}, "
-                            f"{'hold-eligible' if not requires_instant else 'instant-pay'})"
+                            f"{'hold-eligible' if not requires_instant else 'instant-pay'}{date_note})"
                         ),
                         provider=mode,
                     )

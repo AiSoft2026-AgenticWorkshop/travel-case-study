@@ -315,3 +315,19 @@ async def test_liteapi_error_falls_back_to_fixtures(monkeypatch: pytest.MonkeyPa
         sr = await hc.post("/search", json={"destination": "Istanbul"})
         assert sr.status_code == 200
         assert sr.json()["options"][0]["hotel_id"] == "HTL-SULTAN-01"
+
+
+def test_resolve_live_dates_shifts_past_dates_preserving_duration() -> None:
+    from datetime import date
+
+    from services.flight_service.providers import _resolve_live_dates as flight_dates
+    from services.hotel_service.providers import _resolve_live_dates as hotel_dates
+
+    for resolver in (flight_dates, hotel_dates):
+        q_in, q_out = resolver("2020-01-10", "2020-01-13")
+        d_in, d_out = date.fromisoformat(q_in), date.fromisoformat(q_out)
+        assert d_in > date.today()
+        assert (d_out - d_in).days == 3
+
+        fut_in, fut_out = resolver("2099-05-10", "2099-05-13")
+        assert (fut_in, fut_out) == ("2099-05-10", "2099-05-13")

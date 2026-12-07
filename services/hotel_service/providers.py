@@ -11,7 +11,7 @@ this adapter searches live rates (`POST /hotels/rates`), locks prices via
 from __future__ import annotations
 
 import os
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import httpx
@@ -66,6 +66,21 @@ def _calc_nights(check_in: str, check_out: str) -> int:
         return 3
 
 
+def _resolve_live_dates(check_in: str, check_out: str) -> tuple[str, str]:
+    """Shift past fixture dates into the future (`today + 14d`) for live LiteAPI queries."""
+    try:
+        cin = date.fromisoformat(check_in)
+        cout = date.fromisoformat(check_out)
+    except ValueError:
+        return check_in, check_out
+    nights = max(1, (cout - cin).days)
+    if cin <= date.today():
+        q_in = date.today() + timedelta(days=14)
+        q_out = q_in + timedelta(days=nights)
+        return q_in.isoformat(), q_out.isoformat()
+    return check_in, check_out
+
+
 def _extract_offer(item: dict[str, Any]) -> tuple[str, float, str] | None:
     """Extract `(offer_id, price_usd, cancellation_policy)` from a LiteAPI v3.0 hotel item."""
     room_types = item.get("roomTypes") or []
@@ -100,11 +115,12 @@ async def search_liteapi_hotels(
 
     city, country = _DEST_TO_CITY_COUNTRY.get(destination.strip().lower(), (destination.strip() or "Istanbul", "TR"))
     nights = _calc_nights(check_in, check_out)
+    query_in, query_out = _resolve_live_dates(check_in, check_out)
     payload = {
         "cityName": city,
         "countryCode": country,
-        "checkin": check_in,
-        "checkout": check_out,
+        "checkin": query_in,
+        "checkout": query_out,
         "occupancies": [{"adults": 1}],
         "currency": "USD",
         "guestNationality": "US",

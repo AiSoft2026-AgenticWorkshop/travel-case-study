@@ -17,8 +17,8 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     openai_api_key: str = ""
     openai_base_url: str = ""
-    fast_model: str = "gemini-2.5-flash"
-    reasoning_model: str = "gemini-2.5-pro"
+    fast_model: str = "gemini-3.5-flash-lite"
+    reasoning_model: str = "gemini-3.5-flash"
 
     # Microservice isolation mode
     service_mode: str = "local"  # local | http

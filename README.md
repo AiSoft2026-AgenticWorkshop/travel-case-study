@@ -192,8 +192,8 @@ By default, `.env` sets `LLM_PROVIDER=mock`. To connect a real AI model:
      ```env
      LLM_PROVIDER=gemini
      GEMINI_API_KEY=paste-your-key-here
-     FAST_MODEL=gemini-2.5-flash
-     REASONING_MODEL=gemini-2.5-pro
+     FAST_MODEL=gemini-3.5-flash-lite
+     REASONING_MODEL=gemini-3.5-flash
      ```
 2. **OpenAI or Local Ollama:**
    - For OpenAI, set `LLM_PROVIDER=openai`, `OPENAI_API_KEY=...`, `FAST_MODEL=gpt-4o-mini`, `REASONING_MODEL=gpt-4o`.

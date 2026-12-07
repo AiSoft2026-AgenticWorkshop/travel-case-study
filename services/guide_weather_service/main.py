@@ -25,22 +25,20 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import HTTPException
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from services.guide_weather_service.rag import LocalPolicyRAG
 from shared.schemas import WeatherSummary
-from shared.telemetry import get_tracer, install_fastapi_tracing_middleware, setup_telemetry
+from shared.telemetry import create_fastapi_app, get_tracer, tag_span
 
 SERVICE_NAME = "guide-weather-service"
 if not logging.getLogger().handlers:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(SERVICE_NAME)
-setup_telemetry(SERVICE_NAME)
 
-app = FastAPI(title="Istanbul Guide, Weather & MCP Service", version="1.0.0")
-install_fastapi_tracing_middleware(app, SERVICE_NAME)
+app = create_fastapi_app(SERVICE_NAME, title="Istanbul Guide, Weather & MCP Service", version="1.0.0")
 tracer = get_tracer(__name__, service_name=SERVICE_NAME)
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -120,9 +118,13 @@ async def health() -> dict[str, str]:
 async def get_weather(req: WeatherRequest) -> dict[str, Any]:
     _STATS["weather_calls"] += 1
     with tracer.start_as_current_span("guide_service.weather") as span:
-        span.set_attribute("openinference.span.kind", "TOOL")
+        tag_span(
+            span,
+            kind="TOOL",
+            tags=["microservice:guide-weather-service", "weather", "open-meteo"],
+            input_value=f"dest={req.destination}, sim_fail={req.simulate_failure}",
+        )
         span.set_attribute("tool.name", "guide_service.weather")
-        span.set_attribute("input.value", f"dest={req.destination}, sim_fail={req.simulate_failure}")
         span.set_attribute("weather.destination", req.destination)
         span.set_attribute("weather.simulate_failure", req.simulate_failure)
 
@@ -187,9 +189,13 @@ async def convert_fx(req: FXRequest) -> dict[str, Any]:
     _STATS["fx_calls"] += 1
     with tracer.start_as_current_span("guide_service.fx") as span:
         cur = req.from_currency.upper()
-        span.set_attribute("openinference.span.kind", "TOOL")
+        tag_span(
+            span,
+            kind="TOOL",
+            tags=["microservice:guide-weather-service", "fx", "frankfurter"],
+            input_value=f"{req.amount} {cur} -> USD",
+        )
         span.set_attribute("tool.name", "guide_service.fx")
-        span.set_attribute("input.value", f"{req.amount} {cur} -> USD")
         span.set_attribute("fx.from", cur)
         if cur == "USD":
             out = {"amount_usd": round(req.amount, 2), "rate": 1.0, "source": "identity"}
@@ -202,9 +208,9 @@ async def convert_fx(req: FXRequest) -> dict[str, Any]:
         source = "fixture"
         if use_live:
             try:
-                async with httpx.AsyncClient(timeout=3.0) as client:
+                async with httpx.AsyncClient(timeout=3.0, follow_redirects=True) as client:
                     resp = await client.get(
-                        "https://api.frankfurter.app/latest",
+                        "https://api.frankfurter.dev/v1/latest",
                         params={"from": cur, "to": "USD"},
                     )
                     resp.raise_for_status()
@@ -227,8 +233,12 @@ async def convert_fx(req: FXRequest) -> dict[str, Any]:
 async def search_policies(req: RAGSearchRequest) -> dict[str, Any]:
     _STATS["rag_searches"] += 1
     with tracer.start_as_current_span("guide_service.rag_search") as span:
-        span.set_attribute("openinference.span.kind", "RETRIEVER")
-        span.set_attribute("input.value", req.query)
+        tag_span(
+            span,
+            kind="RETRIEVER",
+            tags=["microservice:guide-weather-service", "pillar-2:rag", "tf-idf"],
+            input_value=req.query,
+        )
         span.set_attribute("rag.query", req.query)
         citations = RAG_INDEX.search(req.query, top_k=req.top_k)
         span.set_attribute("rag.hit_count", len(citations))
@@ -276,9 +286,13 @@ async def handle_mcp(req: MCPRequest) -> dict[str, Any]:
     """Minimal JSON-RPC 2.0 MCP endpoint for workspace tool discovery & execution."""
     _STATS["mcp_calls"] += 1
     with tracer.start_as_current_span("guide_service.mcp") as span:
-        span.set_attribute("openinference.span.kind", "TOOL")
+        tag_span(
+            span,
+            kind="TOOL",
+            tags=["microservice:guide-weather-service", "mcp-json-rpc", req.method],
+            input_value=json.dumps({"method": req.method, "params": req.params})[:500],
+        )
         span.set_attribute("tool.name", f"mcp.{req.method}")
-        span.set_attribute("input.value", json.dumps({"method": req.method, "params": req.params})[:500])
         span.set_attribute("mcp.method", req.method)
         if req.method == "tools/list":
             res = {

@@ -13,7 +13,7 @@ from typing import Any, Awaitable, Callable, TypeVar
 
 import httpx
 
-from shared.telemetry import get_tracer
+from shared.telemetry import get_tracer, tag_span
 
 T = TypeVar("T")
 tracer = get_tracer(__name__, service_name="coordinator")
@@ -49,7 +49,12 @@ async def call_with_retry(
     """Execute an async call with bounded retries and jittered backoff on 503/timeout."""
     last_exc: Exception | None = None
     with tracer.start_as_current_span(f"resilience.retry.{operation_name}") as span:
-        span.set_attribute("trip.run_id", run_id)
+        tag_span(
+            span,
+            kind="CHAIN",
+            tags=["pillar-5:fault-tolerance", "retry", operation_name],
+            session_id=run_id,
+        )
         for attempt in range(1, max_retries + 2):
             try:
                 result = await fn(attempt)
@@ -82,7 +87,12 @@ async def atomic_place_holds(
 ) -> dict[str, Any]:
     """Place flight hold then hotel hold; automatically roll back flight hold if hotel fails."""
     with tracer.start_as_current_span("resilience.atomic_place_holds") as span:
-        span.set_attribute("trip.run_id", run_id)
+        tag_span(
+            span,
+            kind="CHAIN",
+            tags=["pillar-5:fault-tolerance", "atomic-hold", "saga"],
+            session_id=run_id,
+        )
         span.set_attribute("quote.version", quote_version)
 
         flt_op_id = f"HOLD-FLT-{run_id}-V{quote_version}"
@@ -105,6 +115,12 @@ async def atomic_place_holds(
         except Exception as exc:
             # Compensating transaction: release the already-held flight so 0 partial holds remain!
             span.set_attribute("resilience.compensating_rollback", True)
+            tag_span(
+                span,
+                kind="CHAIN",
+                tags=["pillar-5:fault-tolerance", "atomic-hold", "saga", "compensating-rollback"],
+                session_id=run_id,
+            )
             await flight_client.release(
                 run_id=run_id,
                 hold_id=flight_hold["hold_id"],

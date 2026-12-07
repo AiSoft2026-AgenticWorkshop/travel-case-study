@@ -24,7 +24,7 @@ from typing import Any, Literal, TypeVar
 from pydantic import BaseModel
 
 from coordinator.config import settings
-from shared.telemetry import get_tracer
+from shared.telemetry import get_tracer, tag_span
 
 T = TypeVar("T", bound=BaseModel)
 ModelTier = Literal["fast", "reasoning"]
@@ -144,6 +144,18 @@ class LLMRouter:
             cost_usd = round(((prompt_tokens + completion_tokens) / 1000.0) * rate, 6)
 
             span.set_attribute("llm.used_live", used_live)
+            tag_span(
+                span,
+                kind="LLM",
+                tags=[
+                    "llm",
+                    tier,
+                    settings.llm_provider,
+                    "live" if used_live else "fallback-or-mock",
+                    "thinking" if thoughts_text else "standard",
+                ],
+                session_id=run_id,
+            )
             if thoughts_text:
                 span.set_attribute("llm.thoughts", thoughts_text[:2000])
             span.set_attribute("llm.prompt_tokens", prompt_tokens)

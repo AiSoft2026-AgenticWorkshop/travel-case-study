@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator
 
 import aiosqlite
-from fastapi import FastAPI, HTTPException
+from fastapi import HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.types import Command
@@ -34,10 +34,11 @@ from coordinator.config import settings
 from coordinator.graph import build_travel_graph
 from shared.schemas import ResumeTripRequest, RunTripRequest
 from shared.telemetry import (
+    create_fastapi_app,
     get_spans_for_run,
     get_tracer,
-    install_fastapi_tracing_middleware,
     setup_telemetry,
+    tag_span,
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -73,12 +74,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await conn.close()
 
 
-app = FastAPI(
+app = create_fastapi_app(
+    SERVICE_NAME,
     title="Istanbul Trip & Disruption Recovery — Chapter 3 Case Study",
     version="1.0.0",
     lifespan=lifespan,
 )
-install_fastapi_tracing_middleware(app, SERVICE_NAME)
 
 
 def _extract_pending_action(snapshot: Any) -> dict[str, Any] | None:
@@ -219,10 +220,13 @@ async def start_run(req: RunTripRequest) -> dict[str, Any]:
     }
 
     with tracer.start_as_current_span("workflow.start_run") as span:
-        span.set_attribute("openinference.span.kind", "AGENT")
-        span.set_attribute("session.id", run_id)
-        span.set_attribute("trip.run_id", run_id)
-        span.set_attribute("input.value", req.request_text[:500])
+        tag_span(
+            span,
+            kind="AGENT",
+            tags=["coordinator", "workflow-start", "langgraph"],
+            session_id=run_id,
+            input_value=req.request_text[:500],
+        )
         await app.state.graph.ainvoke(initial_state, config=config)
         snapshot = await app.state.graph.aget_state(config)
         response = _build_run_response(run_id, snapshot)
@@ -275,11 +279,14 @@ async def resume_run(run_id: str, req: ResumeTripRequest) -> dict[str, Any]:
 
     resume_payload: dict[str, Any] = {"action": req.action, **req.payload}
     with tracer.start_as_current_span("workflow.resume_run") as span:
-        span.set_attribute("openinference.span.kind", "AGENT")
-        span.set_attribute("session.id", run_id)
-        span.set_attribute("trip.run_id", run_id)
+        tag_span(
+            span,
+            kind="AGENT",
+            tags=["coordinator", "workflow-resume", f"hitl:{req.action}", "langgraph"],
+            session_id=run_id,
+            input_value=json.dumps(resume_payload)[:500],
+        )
         span.set_attribute("hitl.action", req.action)
-        span.set_attribute("input.value", json.dumps(resume_payload)[:500])
         await app.state.graph.ainvoke(Command(resume=resume_payload), config=config)
         updated_snapshot = await app.state.graph.aget_state(config)
         response = _build_run_response(run_id, updated_snapshot)

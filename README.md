@@ -159,7 +159,10 @@ Then open http://localhost:8000 in your browser!
 # Run the beginner terminal walkthrough
 python scripts/demo_cli.py --scenario disruption-25
 
-# Run all 26 automated tests
+# Or run standalone live API code examples directly (Gemini, Duffel, Weather/FX, RAG/MCP)
+python scripts/live_examples/03_weather_and_fx_live.py --phoenix
+
+# Run all automated tests
 pytest -v tests/
 ```
 

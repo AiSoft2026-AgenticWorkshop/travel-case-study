@@ -43,7 +43,7 @@ from shared.schemas import (
     ReActStep,
     TripBrief,
 )
-from shared.telemetry import get_tracer
+from shared.telemetry import get_tracer, tag_span
 
 tracer = get_tracer(__name__, service_name="coordinator")
 _FLIGHT_BREAKER = SimpleCircuitBreaker(name="flight-service", failure_threshold=3)
@@ -130,9 +130,13 @@ async def intake_node(state: TripState) -> dict[str, Any]:
     budget_cap_usd = float(state.get("budget_cap_usd") or 600.0)
     cfg = state.get("config") or {}
     with tracer.start_as_current_span("node.intake") as span:
-        span.set_attribute("openinference.span.kind", "CHAIN")
-        span.set_attribute("trip.run_id", run_id)
-        span.set_attribute("input.value", request_text[:500])
+        tag_span(
+            span,
+            kind="GUARDRAIL",
+            tags=["pillar-5:safety", "guardrail", "input-check"],
+            session_id=run_id,
+            input_value=request_text[:500],
+        )
         guard = check_input_guardrail(
             request_text,
             cfg.get("requested_operation", "quote_trip"),
@@ -194,9 +198,13 @@ async def route_node(state: TripState) -> dict[str, Any]:
     req_text = state.get("request_text", "")
 
     with tracer.start_as_current_span("node.route") as span:
-        span.set_attribute("openinference.span.kind", "CHAIN")
-        span.set_attribute("trip.run_id", run_id)
-        span.set_attribute("input.value", req_text[:500])
+        tag_span(
+            span,
+            kind="CHAIN",
+            tags=["langgraph-node", "routing", "pillar-4:fast-tier"],
+            session_id=run_id,
+            input_value=req_text[:500],
+        )
         has_dest = (not omit_dest) and any(
             c in req_text.lower() for c in ("istanbul", "lisbon", "cappadocia", "antalya")
         )
@@ -282,9 +290,13 @@ async def trip_brief_node(state: TripState) -> dict[str, Any]:
     effective_text = f"{req_text} in {dest_override}" if dest_override else req_text
 
     with tracer.start_as_current_span("node.trip_brief") as span:
-        span.set_attribute("openinference.span.kind", "CHAIN")
-        span.set_attribute("trip.run_id", run_id)
-        span.set_attribute("input.value", effective_text[:500])
+        tag_span(
+            span,
+            kind="CHAIN",
+            tags=["langgraph-node", "extraction", "pillar-4:fast-tier"],
+            session_id=run_id,
+            input_value=effective_text[:500],
+        )
         brief_obj, usage = await llm_router.complete_structured(
             run_id=run_id,
             tier="fast",
@@ -331,9 +343,13 @@ async def search_flights_node(state: TripState) -> dict[str, Any]:
     cache_key = f"cache:flight:{dest}:{dep_date}:{fault_mode}"
 
     with tracer.start_as_current_span("node.search_flights") as span:
-        span.set_attribute("openinference.span.kind", "CHAIN")
-        span.set_attribute("trip.run_id", run_id)
-        span.set_attribute("input.value", f"dest={dest}, date={dep_date}, fault_mode={fault_mode}")
+        tag_span(
+            span,
+            kind="CHAIN",
+            tags=["langgraph-node", "parallel-fanout", "flights"],
+            session_id=run_id,
+            input_value=f"dest={dest}, date={dep_date}, fault_mode={fault_mode}",
+        )
 
         if use_cache and fault_mode == "none":
             cached = await cache_store.get_json(cache_key)
@@ -472,9 +488,13 @@ async def search_hotels_node(state: TripState) -> dict[str, Any]:
     cache_key = f"cache:hotel:{dest}:{brief['start_date']}:{sold_out}"
 
     with tracer.start_as_current_span("node.search_hotels") as span:
-        span.set_attribute("openinference.span.kind", "CHAIN")
-        span.set_attribute("trip.run_id", run_id)
-        span.set_attribute("input.value", f"dest={dest}, sold_out={sold_out}")
+        tag_span(
+            span,
+            kind="CHAIN",
+            tags=["langgraph-node", "parallel-fanout", "hotels"],
+            session_id=run_id,
+            input_value=f"dest={dest}, sold_out={sold_out}",
+        )
         options: list[dict[str, Any]] | None = None
         cache_hit = False
 
@@ -535,9 +555,13 @@ async def search_guide_weather_node(state: TripState) -> dict[str, Any]:
     sim_weather_fail = bool(cfg.get("simulate_weather_failure", False))
 
     with tracer.start_as_current_span("node.search_guide_weather") as span:
-        span.set_attribute("openinference.span.kind", "CHAIN")
-        span.set_attribute("trip.run_id", run_id)
-        span.set_attribute("input.value", f"dest={brief['destination']}, sim_weather_fail={sim_weather_fail}")
+        tag_span(
+            span,
+            kind="CHAIN",
+            tags=["langgraph-node", "parallel-fanout", "guide-weather"],
+            session_id=run_id,
+            input_value=f"dest={brief['destination']}, sim_weather_fail={sim_weather_fail}",
+        )
         weather: dict[str, Any] | None = None
         weather_degraded = False
         try:
@@ -620,10 +644,14 @@ async def quote_and_budget_node(state: TripState) -> dict[str, Any]:
     disruption = state.get("disruption_event")
 
     with tracer.start_as_current_span("node.quote_and_budget") as span:
-        span.set_attribute("openinference.span.kind", "CHAIN")
-        span.set_attribute("trip.run_id", run_id)
+        tag_span(
+            span,
+            kind="CHAIN",
+            tags=["langgraph-node", "critic-audit", "pillar-4:reasoning-tier"],
+            session_id=run_id,
+            input_value=f"flight={flight.flight_id}, hotel={hotel.hotel_id}, cap=${cap:.0f}",
+        )
         span.set_attribute("quote.version", version)
-        span.set_attribute("input.value", f"flight={flight.flight_id}, hotel={hotel.hotel_id}, cap=${cap:.0f}")
 
         # Reasoning tier Critic audit
         aligned = flight.arrival_date == hotel.check_in
@@ -816,9 +844,13 @@ async def prepare_hold_node(state: TripState) -> dict[str, Any]:
     sim_hold_fail = bool(cfg.get("simulate_hotel_hold_failure", False))
 
     with tracer.start_as_current_span("node.prepare_hold") as span:
-        span.set_attribute("openinference.span.kind", "CHAIN")
-        span.set_attribute("trip.run_id", run_id)
-        span.set_attribute("input.value", f"flight={flight['flight_id']}, hotel={hotel['hotel_id']}, v={quote.version}")
+        tag_span(
+            span,
+            kind="CHAIN",
+            tags=["langgraph-node", "pillar-5:atomic-hold"],
+            session_id=run_id,
+            input_value=f"flight={flight['flight_id']}, hotel={hotel['hotel_id']}, v={quote.version}",
+        )
         try:
             holds = await atomic_place_holds(
                 run_id=run_id,
@@ -1072,9 +1104,13 @@ async def confirm_booking_node(state: TripState) -> dict[str, Any]:
     holds = state.get("active_holds", {})
 
     with tracer.start_as_current_span("node.confirm_booking") as span:
-        span.set_attribute("openinference.span.kind", "CHAIN")
-        span.set_attribute("trip.run_id", run_id)
-        span.set_attribute("input.value", f"quote={quote.quote_id} v{quote.version}")
+        tag_span(
+            span,
+            kind="CHAIN",
+            tags=["langgraph-node", "confirm", "mcp-sync"],
+            session_id=run_id,
+            input_value=f"quote={quote.quote_id} v{quote.version}",
+        )
         op_id = f"CONFIRM-{quote.quote_id}-V{quote.version}"
 
         if holds.get("flight_hold_id"):
@@ -1154,7 +1190,26 @@ async def confirm_booking_node(state: TripState) -> dict[str, Any]:
             "ledger": ledger.model_dump(),
             "output_guardrail": guard_out,
         }
-        evaluation = evaluate_trajectory(updated_snapshot).model_dump()
+        with tracer.start_as_current_span("trajectory.evaluate") as eval_span:
+            evaluation = evaluate_trajectory(updated_snapshot).model_dump()
+            tag_span(
+                eval_span,
+                kind="EVALUATOR",
+                tags=[
+                    "pillar-1:eval",
+                    "trajectory-eval",
+                    "passed" if evaluation.get("passed") else "failed",
+                ],
+                session_id=run_id,
+                input_value={
+                    "quote_id": quote.quote_id,
+                    "version": quote.version,
+                    "confirmations": ledger.confirmations_count,
+                },
+                output_value=evaluation,
+            )
+            eval_span.set_attribute("eval.score", evaluation["score"])
+            eval_span.set_attribute("eval.passed", evaluation["passed"])
         span.set_attribute("eval.score", evaluation["score"])
         span.set_attribute("eval.passed", evaluation["passed"])
         span.set_attribute(
@@ -1237,10 +1292,14 @@ async def replan_flight_node(state: TripState) -> dict[str, Any]:
     ledger = BookingLedger.model_validate(state["ledger"])
 
     with tracer.start_as_current_span("node.replan_flight") as span:
-        span.set_attribute("openinference.span.kind", "CHAIN")
-        span.set_attribute("trip.run_id", run_id)
+        tag_span(
+            span,
+            kind="CHAIN",
+            tags=["langgraph-node", "pillar-3:disruption", "p0-preemption"],
+            session_id=run_id,
+            input_value=f"scenario={scenario}, event_id={ev_id}",
+        )
         span.set_attribute("disruption.event_id", ev_id)
-        span.set_attribute("input.value", f"scenario={scenario}, event_id={ev_id}")
 
         if ev_id in ledger.processed_disruption_ids:
             return {

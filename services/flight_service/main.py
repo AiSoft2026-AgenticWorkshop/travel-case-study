@@ -19,7 +19,7 @@ from collections import deque
 from datetime import datetime, timezone
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import HTTPException
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
@@ -32,16 +32,14 @@ from services.flight_service.providers import (
     search_duffel_flights,
 )
 from shared.schemas import FlightOption
-from shared.telemetry import get_tracer, install_fastapi_tracing_middleware, setup_telemetry
+from shared.telemetry import create_fastapi_app, get_tracer, tag_span
 
 SERVICE_NAME = "flight-service"
 if not logging.getLogger().handlers:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(SERVICE_NAME)
-setup_telemetry(SERVICE_NAME)
 
-app = FastAPI(title="Istanbul Flight & A2A Service", version="1.0.0")
-install_fastapi_tracing_middleware(app, SERVICE_NAME)
+app = create_fastapi_app(SERVICE_NAME, title="Istanbul Flight & A2A Service", version="1.0.0")
 tracer = get_tracer(__name__, service_name=SERVICE_NAME)
 
 # In-memory container-local state (never shared with coordinator RAM)
@@ -179,9 +177,18 @@ async def health() -> dict[str, str]:
 async def search_flights(req: FlightSearchRequest) -> dict[str, Any]:
     global _FAULTS_INJECTED
     with tracer.start_as_current_span("flight_service.search") as span:
-        span.set_attribute("openinference.span.kind", "TOOL")
+        tag_span(
+            span,
+            kind="TOOL",
+            tags=[
+                "microservice:flight-service",
+                "flights",
+                duffel_provider_mode(),
+                f"fault:{req.fault_mode}",
+            ],
+            input_value=f"dest={req.destination}, date={req.departure_date}, fault={req.fault_mode}, attempt={req.attempt}",
+        )
         span.set_attribute("tool.name", "flight_service.search")
-        span.set_attribute("input.value", f"dest={req.destination}, date={req.departure_date}, fault={req.fault_mode}, attempt={req.attempt}")
         span.set_attribute("flight.destination", req.destination)
         span.set_attribute("flight.fault_mode", req.fault_mode)
         span.set_attribute("flight.attempt", req.attempt)
@@ -217,10 +224,14 @@ async def search_flights(req: FlightSearchRequest) -> dict[str, Any]:
 @app.post("/hold")
 async def hold_flight(req: FlightHoldRequest) -> dict[str, Any]:
     with tracer.start_as_current_span("flight_service.hold") as span:
-        span.set_attribute("openinference.span.kind", "TOOL")
+        tag_span(
+            span,
+            kind="TOOL",
+            tags=["microservice:flight-service", "flights", "hold"],
+            session_id=req.run_id,
+            input_value=f"run_id={req.run_id}, flight={req.flight_id}, v={req.quote_version}",
+        )
         span.set_attribute("tool.name", "flight_service.hold")
-        span.set_attribute("input.value", f"run_id={req.run_id}, flight={req.flight_id}, v={req.quote_version}")
-        span.set_attribute("trip.run_id", req.run_id)
         span.set_attribute("flight.operation_id", req.operation_id)
         if req.operation_id in _OPERATIONS:
             _record_event("hold", f"Idempotent replay for op {req.operation_id}", status="edit")
@@ -255,10 +266,14 @@ async def hold_flight(req: FlightHoldRequest) -> dict[str, Any]:
 @app.post("/confirm")
 async def confirm_flight(req: FlightConfirmOrReleaseRequest) -> dict[str, Any]:
     with tracer.start_as_current_span("flight_service.confirm") as span:
-        span.set_attribute("openinference.span.kind", "TOOL")
+        tag_span(
+            span,
+            kind="TOOL",
+            tags=["microservice:flight-service", "flights", "confirm"],
+            session_id=req.run_id,
+            input_value=f"run_id={req.run_id}, hold_id={req.hold_id}",
+        )
         span.set_attribute("tool.name", "flight_service.confirm")
-        span.set_attribute("input.value", f"run_id={req.run_id}, hold_id={req.hold_id}")
-        span.set_attribute("trip.run_id", req.run_id)
         span.set_attribute("flight.operation_id", req.operation_id)
         if req.operation_id in _OPERATIONS:
             _record_event("confirm", f"Idempotent replay for op {req.operation_id}", status="edit")
@@ -286,10 +301,14 @@ async def confirm_flight(req: FlightConfirmOrReleaseRequest) -> dict[str, Any]:
 @app.post("/release")
 async def release_flight(req: FlightConfirmOrReleaseRequest) -> dict[str, Any]:
     with tracer.start_as_current_span("flight_service.release") as span:
-        span.set_attribute("openinference.span.kind", "TOOL")
+        tag_span(
+            span,
+            kind="TOOL",
+            tags=["microservice:flight-service", "flights", "release"],
+            session_id=req.run_id,
+            input_value=f"run_id={req.run_id}, hold_id={req.hold_id}",
+        )
         span.set_attribute("tool.name", "flight_service.release")
-        span.set_attribute("input.value", f"run_id={req.run_id}, hold_id={req.hold_id}")
-        span.set_attribute("trip.run_id", req.run_id)
         span.set_attribute("flight.operation_id", req.operation_id)
         if req.operation_id in _OPERATIONS:
             _record_event("release", f"Idempotent replay for op {req.operation_id}", status="edit")
@@ -327,9 +346,13 @@ async def get_agent_card() -> dict[str, Any]:
 async def submit_a2a_task(req: A2ATaskRequest) -> dict[str, Any]:
     """Handle an A2A replacement-flight delegation task."""
     with tracer.start_as_current_span("flight_service.a2a_task") as span:
-        span.set_attribute("openinference.span.kind", "TOOL")
+        tag_span(
+            span,
+            kind="TOOL",
+            tags=["microservice:flight-service", "a2a-protocol", "disruption", req.scenario],
+            input_value=f"task_id={req.task_id}, scenario={req.scenario}, affected={req.affected_flight_id}",
+        )
         span.set_attribute("tool.name", "flight_service.a2a_task")
-        span.set_attribute("input.value", f"task_id={req.task_id}, scenario={req.scenario}, affected={req.affected_flight_id}")
         span.set_attribute("a2a.task_id", req.task_id)
         span.set_attribute("a2a.scenario", req.scenario)
         entry = REPLACEMENT_FLIGHTS[req.scenario]

@@ -88,7 +88,15 @@ async def test_coordinator_health_links_and_mermaid_graph(client: AsyncClient) -
 async def test_openinference_span_attributes_recorded(client: AsyncClient) -> None:
     r1 = await client.post("/api/runs", json={"use_cache": False})
     assert r1.status_code == 200
-    run_id = r1.json()["run_id"]
+    body1 = r1.json()
+    run_id = body1["run_id"]
+    quote_version = body1["quote"]["version"]
+
+    r2 = await client.post(
+        f"/api/runs/{run_id}/resume",
+        json={"action": "approve_quote", "payload": {"quote_version": quote_version}},
+    )
+    assert r2.status_code == 200
 
     r_trace = await client.get(f"/api/runs/{run_id}/trace")
     assert r_trace.status_code == 200
@@ -97,17 +105,31 @@ async def test_openinference_span_attributes_recorded(client: AsyncClient) -> No
     spans = trace_body["spans"]
     assert spans
 
-    kinds = {s["attributes"].get("openinference.span.kind") for s in spans if "openinference.span.kind" in s["attributes"]}
-    assert {"AGENT", "CHAIN", "LLM", "RETRIEVER", "TOOL"}.issubset(kinds)
+    # Zero unknown/missing kinds and zero FastAPI internal spans
+    assert all(s["attributes"].get("openinference.span.kind") for s in spans)
+    assert not any(
+        s["name"] in {"fastapi.dependencies", "fastapi.endpoint", "fastapi.serialization"}
+        for s in spans
+    )
+
+    kinds = {s["attributes"].get("openinference.span.kind") for s in spans}
+    assert {"AGENT", "CHAIN", "GUARDRAIL", "EVALUATOR", "LLM", "RETRIEVER", "TOOL"}.issubset(kinds)
 
     llm_spans = [s for s in spans if s["attributes"].get("openinference.span.kind") == "LLM"]
     assert llm_spans
     assert llm_spans[0]["attributes"].get("llm.model_name")
     assert llm_spans[0]["attributes"].get("llm.token_count.total", 0) > 0
+    assert llm_spans[0]["attributes"].get("tag.tags")
 
     rag_spans = [s for s in spans if s["attributes"].get("openinference.span.kind") == "RETRIEVER"]
     assert rag_spans
     assert rag_spans[0]["attributes"].get("retrieval.documents.0.document.id")
+    assert rag_spans[0]["attributes"].get("tag.tags")
+
+    eval_spans = [s for s in spans if s["attributes"].get("openinference.span.kind") == "EVALUATOR"]
+    assert eval_spans
+    assert eval_spans[0]["attributes"].get("eval.score") is not None
+    assert eval_spans[0]["attributes"].get("tag.tags")
 
 
 @pytest.mark.asyncio

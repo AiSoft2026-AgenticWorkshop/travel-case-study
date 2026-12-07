@@ -12,10 +12,13 @@ Learn more in the educational guide:
 
 from __future__ import annotations
 
+import inspect
+import json
 import logging
 import os
 import threading
 from collections import deque
+from collections.abc import Sequence
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -23,7 +26,7 @@ from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.propagate import extract, inject
 from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor, TracerProvider
+from opentelemetry.sdk.trace import ReadableSpan, Span, SpanProcessor, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.sampling import Decision, ParentBased, Sampler, SamplingResult
 from opentelemetry.trace import SpanKind, StatusCode
@@ -46,7 +49,11 @@ class InMemorySpanRecorder(SpanProcessor):
         start_ns = span.start_time or 0
         end_ns = span.end_time or start_ns
         duration_ms = round((end_ns - start_ns) / 1_000_000.0, 2)
-        attrs = dict(span.attributes) if span.attributes else {}
+        attrs = (
+            {k: list(v) if isinstance(v, tuple) else v for k, v in span.attributes.items()}
+            if span.attributes
+            else {}
+        )
         res_attrs = dict(span.resource.attributes) if getattr(span, "resource", None) and span.resource.attributes else {}
         resolved_service = attrs.get("service.name") or res_attrs.get("service.name") or self.service_name
         record = {
@@ -107,8 +114,14 @@ def get_otlp_endpoints() -> list[str]:
     return unique
 
 
+def _is_probe_path(attributes: Any) -> bool:
+    attrs = attributes or {}
+    path = attrs.get("url.path") or attrs.get("http.route")
+    return path in _IGNORED_TRACE_PATHS
+
+
 class _IgnoreProbesSampler(Sampler):
-    """Drop noisy probe/UI root traces (and their FastAPI child spans via ParentBased)."""
+    """Drop noisy probe/UI root traces (and their child spans via ParentBased)."""
 
     def should_sample(
         self,
@@ -120,14 +133,71 @@ class _IgnoreProbesSampler(Sampler):
         links: Any = None,
         trace_state: Any = None,
     ) -> SamplingResult:
-        attrs = attributes or {}
-        path = attrs.get("url.path") or attrs.get("http.route")
-        if path in _IGNORED_TRACE_PATHS:
+        if _is_probe_path(attributes):
             return SamplingResult(Decision.DROP)
         return SamplingResult(Decision.RECORD_AND_SAMPLE)
 
     def get_description(self) -> str:
         return "IgnoreProbesSampler"
+
+
+class _OpenInferenceEnricherProcessor(SpanProcessor):
+    """Ensure every sampled span carries a valid OpenInference kind so Phoenix never logs 'unknown'."""
+
+    def on_start(self, span: Span, parent_context: Any = None) -> None:
+        attrs = getattr(span, "attributes", None) or {}
+        if "openinference.span.kind" not in attrs:
+            span.set_attribute("openinference.span.kind", "CHAIN")
+        if "session.id" not in attrs and "trip.run_id" in attrs:
+            span.set_attribute("session.id", attrs["trip.run_id"])
+
+    def on_end(self, span: ReadableSpan) -> None:
+        return None
+
+    def shutdown(self) -> None:
+        return None
+
+    def force_flush(self, timeout_millis: int = 30000) -> bool:
+        return True
+
+
+def _serialize_io(value: Any) -> tuple[str, str]:
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, default=str), "application/json"
+    return str(value), "text/plain"
+
+
+def tag_span(
+    span: Any,
+    *,
+    kind: str,
+    tags: Sequence[str] | None = None,
+    session_id: str | None = None,
+    input_value: Any = None,
+    output_value: Any = None,
+    metadata: dict[str, Any] | None = None,
+) -> None:
+    """Attach OpenInference kind, searchable tag.tags, session.id, I/O, and metadata to an OTel span."""
+    if span is None:
+        return
+    span.set_attribute("openinference.span.kind", kind)
+    if tags:
+        deduped = list(dict.fromkeys(str(t) for t in tags if t))
+        if deduped:
+            span.set_attribute("tag.tags", deduped)
+    if session_id:
+        span.set_attribute("session.id", session_id)
+        span.set_attribute("trip.run_id", session_id)
+    if input_value is not None:
+        text, mime = _serialize_io(input_value)
+        span.set_attribute("input.value", text)
+        span.set_attribute("input.mime_type", mime)
+    if output_value is not None:
+        text, mime = _serialize_io(output_value)
+        span.set_attribute("output.value", text)
+        span.set_attribute("output.mime_type", mime)
+    if metadata is not None:
+        span.set_attribute("metadata", json.dumps(metadata, default=str))
 
 
 def setup_telemetry(service_name: str) -> TracerProvider:
@@ -143,7 +213,9 @@ def setup_telemetry(service_name: str) -> TracerProvider:
                 "openinference.project.name": project_name,
             }
         )
-        provider = TracerProvider(resource=resource, sampler=ParentBased(root=_IgnoreProbesSampler()))
+        sampler = ParentBased(root=_IgnoreProbesSampler())
+        provider = TracerProvider(resource=resource, sampler=sampler)
+        provider.add_span_processor(_OpenInferenceEnricherProcessor())
         provider.add_span_processor(_SHARED_RECORDER)
 
         for otlp_endpoint in get_otlp_endpoints():
@@ -196,6 +268,19 @@ def _install_quiet_access_log_filter() -> None:
         logger.addFilter(_QuietProbeAccessFilter())
 
 
+def create_fastapi_app(service_name: str, **fastapi_kwargs: Any) -> FastAPI:
+    """Create a FastAPI app with native ASGI OTel duplication disabled and W3C tracing middleware installed."""
+    setup_telemetry(service_name)
+    if "telemetry" in inspect.signature(FastAPI.__init__).parameters:
+        fastapi_kwargs.setdefault(
+            "telemetry",
+            {"tracing": False, "operation_spans": False, "metrics": False, "logs": False},
+        )
+    app = FastAPI(**fastapi_kwargs)
+    install_fastapi_tracing_middleware(app, service_name)
+    return app
+
+
 def install_fastapi_tracing_middleware(app: FastAPI, service_name: str) -> None:
     """Extract incoming W3C traceparent headers and create a SERVER span per HTTP request."""
     _install_quiet_access_log_filter()
@@ -212,8 +297,12 @@ def install_fastapi_tracing_middleware(app: FastAPI, service_name: str) -> None:
             span.set_attribute("http.method", request.method)
             span.set_attribute("http.route", request.url.path)
             run_id = request.headers.get("x-trip-run-id")
-            if run_id:
-                span.set_attribute("trip.run_id", run_id)
+            tag_span(
+                span,
+                kind="CHAIN",
+                tags=["http-boundary", service_name],
+                session_id=run_id,
+            )
             try:
                 response = await call_next(request)
                 span.set_attribute("http.status_code", response.status_code)

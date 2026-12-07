@@ -110,9 +110,10 @@ async def search_duffel_flights(
             if not raw_offers:
                 return None, "Duffel returned 0 offers"
 
-            # Prefer hold-eligible offers first, then lowest price
+            # Prefer Duffel sandbox carrier ("ZZ") + hold-eligible offers first, then lowest price
             raw_offers.sort(
                 key=lambda o: (
+                    (o.get("owner") or {}).get("iata_code") != "ZZ",
                     bool(o.get("payment_requirements", {}).get("requires_instant_payment", True)),
                     float(o.get("total_amount", 999999)),
                 )

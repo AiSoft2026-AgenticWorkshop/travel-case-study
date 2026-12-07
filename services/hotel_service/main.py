@@ -18,7 +18,7 @@ from collections import deque
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import HTTPException
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
@@ -31,16 +31,14 @@ from services.hotel_service.providers import (
     search_liteapi_hotels,
 )
 from shared.schemas import HotelOption
-from shared.telemetry import get_tracer, install_fastapi_tracing_middleware, setup_telemetry
+from shared.telemetry import create_fastapi_app, get_tracer, tag_span
 
 SERVICE_NAME = "hotel-service"
 if not logging.getLogger().handlers:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(SERVICE_NAME)
-setup_telemetry(SERVICE_NAME)
 
-app = FastAPI(title="Istanbul Hotel Service", version="1.0.0")
-install_fastapi_tracing_middleware(app, SERVICE_NAME)
+app = create_fastapi_app(SERVICE_NAME, title="Istanbul Hotel Service", version="1.0.0")
 tracer = get_tracer(__name__, service_name=SERVICE_NAME)
 
 _HOLDS: dict[str, dict[str, Any]] = {}
@@ -127,9 +125,13 @@ async def health() -> dict[str, str]:
 @app.post("/search")
 async def search_hotels(req: HotelSearchRequest) -> dict[str, Any]:
     with tracer.start_as_current_span("hotel_service.search") as span:
-        span.set_attribute("openinference.span.kind", "TOOL")
+        tag_span(
+            span,
+            kind="TOOL",
+            tags=["microservice:hotel-service", "hotels", liteapi_provider_mode()],
+            input_value=f"dest={req.destination}, sold_out_primary={req.sold_out_primary}",
+        )
         span.set_attribute("tool.name", "hotel_service.search")
-        span.set_attribute("input.value", f"dest={req.destination}, sold_out_primary={req.sold_out_primary}")
         span.set_attribute("hotel.destination", req.destination)
         span.set_attribute("hotel.sold_out_primary", req.sold_out_primary)
 
@@ -158,10 +160,14 @@ async def search_hotels(req: HotelSearchRequest) -> dict[str, Any]:
 async def hold_hotel(req: HotelHoldRequest) -> dict[str, Any]:
     global _SIMULATED_FAILURES
     with tracer.start_as_current_span("hotel_service.hold") as span:
-        span.set_attribute("openinference.span.kind", "TOOL")
+        tag_span(
+            span,
+            kind="TOOL",
+            tags=["microservice:hotel-service", "hotels", "hold"],
+            session_id=req.run_id,
+            input_value=f"run_id={req.run_id}, hotel={req.hotel_id}, sim_fail={req.simulate_hold_failure}",
+        )
         span.set_attribute("tool.name", "hotel_service.hold")
-        span.set_attribute("input.value", f"run_id={req.run_id}, hotel={req.hotel_id}, sim_fail={req.simulate_hold_failure}")
-        span.set_attribute("trip.run_id", req.run_id)
         span.set_attribute("hotel.simulate_failure", req.simulate_hold_failure)
 
         if req.simulate_hold_failure:
@@ -206,10 +212,14 @@ async def hold_hotel(req: HotelHoldRequest) -> dict[str, Any]:
 @app.post("/confirm")
 async def confirm_hotel(req: HotelConfirmOrReleaseRequest) -> dict[str, Any]:
     with tracer.start_as_current_span("hotel_service.confirm") as span:
-        span.set_attribute("openinference.span.kind", "TOOL")
+        tag_span(
+            span,
+            kind="TOOL",
+            tags=["microservice:hotel-service", "hotels", "confirm"],
+            session_id=req.run_id,
+            input_value=f"run_id={req.run_id}, hold_id={req.hold_id}",
+        )
         span.set_attribute("tool.name", "hotel_service.confirm")
-        span.set_attribute("input.value", f"run_id={req.run_id}, hold_id={req.hold_id}")
-        span.set_attribute("trip.run_id", req.run_id)
         if req.operation_id in _OPERATIONS:
             _record_event("confirm", f"Idempotent replay for op {req.operation_id}", status="edit")
             return _OPERATIONS[req.operation_id]
@@ -238,10 +248,14 @@ async def confirm_hotel(req: HotelConfirmOrReleaseRequest) -> dict[str, Any]:
 @app.post("/release")
 async def release_hotel(req: HotelConfirmOrReleaseRequest) -> dict[str, Any]:
     with tracer.start_as_current_span("hotel_service.release") as span:
-        span.set_attribute("openinference.span.kind", "TOOL")
+        tag_span(
+            span,
+            kind="TOOL",
+            tags=["microservice:hotel-service", "hotels", "release"],
+            session_id=req.run_id,
+            input_value=f"run_id={req.run_id}, hold_id={req.hold_id}",
+        )
         span.set_attribute("tool.name", "hotel_service.release")
-        span.set_attribute("input.value", f"run_id={req.run_id}, hold_id={req.hold_id}")
-        span.set_attribute("trip.run_id", req.run_id)
         if req.operation_id in _OPERATIONS:
             _record_event("release", f"Idempotent replay for op {req.operation_id}", status="edit")
             return _OPERATIONS[req.operation_id]

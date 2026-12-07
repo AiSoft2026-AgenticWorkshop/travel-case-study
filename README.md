@@ -138,7 +138,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# Start the Web Dashboard & API
+# Start the Travel AI Chatbot & API
 uvicorn coordinator.main:app --reload --port 8000
 ```
 
@@ -148,7 +148,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-# Start the Web Dashboard & API
+# Start the Travel AI Chatbot & API
 uvicorn coordinator.main:app --reload --port 8000
 ```
 
@@ -205,14 +205,14 @@ If a key is omitted or an external call fails, `flight-service` and `hotel-servi
 
 ---
 
-## 6 Hands-On Experiments to Try in the Dashboard
+## 6 Hands-On Experiments to Try in the Chatbot & Real Tools
 
-1. **Happy Path & Disruption Recovery (`+$15 -> $595`):** Run with default `$600` cap -> Approve Quote v1 (`$580`) -> Trigger Return Flight Cancellation -> Observe P0 Priority Queue preemption, hotel `HTL-SULTAN-01` preservation, and A2A replacement (`$595 <= $600`).
-2. **Budget Shortfall & Raising Cap (`+$25 -> $605`):** Switch disruption preset to `+$25 net -> $605` -> Approve v1 -> Trigger Cancellation -> Observe `Shortfall Ask` HITL pause -> Raise cap to `$605` -> Approve v2.
-3. **Fault Containment & Retry/Fallback:** Set Flight Fault Mode to `Persistent 503` and check `Simulate Weather 503` -> Observe Backup GDS fallback (`IST-TK206-FB`, `$268`) while weather failure is isolated cleanly without crashing the trip.
-4. **Atomic Compensating Rollback:** Check `Simulate Hotel Hold 500` -> Observe the flight hold being placed and immediately rolled back when the hotel hold fails (zero partial bookings).
-5. **Distributed Tracing in Jaeger & Redis Cache Hit:** Run the same search twice in Docker Compose, then open http://localhost:16686 (`service=coordinator`) to compare the first run (HTTP spans across 4 containers) with the second run (`cache.hit=true`).
-6. **Guardrails & Idempotency:** Select `Restricted: export_traveler_pii` to see the Input Guardrail block before any ledger write, or click `Test Stale v1 Approval` after editing a quote (`409` blocked).
+1. **Happy Path & Disruption Recovery (`+$15 -> $595`):** Send the default `$600` Istanbul prompt -> Click **Approve & Book** -> Click **Simulate Return Flight Cancellation** -> Observe P0 Priority Queue preemption in **Redis Commander (`:8081`)**, hotel `HTL-SULTAN-01` preservation, and A2A replacement (`$595 <= $600`).
+2. **Budget Shortfall & Raising Cap (`+$25 -> $605`):** Open **⚙ Fault Lab** next to the chat input, switch disruption preset to `+$25 net -> $605`, send prompt -> Click **Approve & Book** -> Click **Simulate Return Flight Cancellation** -> Observe the inline Budget Shortfall card -> Click **Raise Budget to $605** -> Click **Approve & Book**.
+3. **Fault Containment & Retry/Fallback:** In **⚙ Fault Lab**, set Flight Fault Mode to `Persistent 503` and check `Weather 503 (Fault containment)` -> Observe Backup GDS fallback (`IST-TK206-FB`, `$268`) while weather failure is isolated cleanly without crashing the trip.
+4. **Atomic Compensating Rollback:** In **⚙ Fault Lab**, check `Hotel Hold 500 (Atomic rollback)` -> Observe the flight hold being placed and immediately rolled back when the hotel hold fails (watch live logs in **Dozzle `:8082`**).
+5. **Distributed Tracing, AI Spans & Redis Cache Hit:** Run the same prompt twice in Docker Compose, then click **Arize Phoenix ↗** (`:6006`) for LLM/RAG spans and **Jaeger Trace ↗** (`:16686`) to compare Run 1 (HTTP spans across 4 containers) with Run 2 (`cache.hit=true`).
+6. **Guardrails & Idempotency:** In **⚙ Fault Lab**, select `Restricted: export_traveler_pii` to see the Input Guardrail block before any ledger write, or test stale quote version `409` blocking via `POST /api/runs/{run_id}/resume` in Swagger (`http://localhost:8000/docs`).
 
 ---
 

@@ -20,7 +20,7 @@ Look at [`shared/telemetry.py`](../shared/telemetry.py):
 2. Inside `flight-service`, `install_fastapi_tracing_middleware()` extracts that header and starts its `POST /search` span as a **child** of the coordinator's span.
 3. Both containers export their spans over OTLP HTTP (`http://jaeger:4318/v1/traces` and `http://phoenix:6006/v1/traces`) to **Jaeger** and **Arize Phoenix** simultaneously!
 
-> **Beginner Tip:** Even if you run locally without Docker (`OTEL_EXPORTER_OTLP_ENDPOINT` and `PHOENIX_COLLECTOR_ENDPOINT` empty), `InMemorySpanRecorder` in `shared/telemetry.py` captures every span so the Web UI's **Observability** tab still shows the waterfall.
+> **Beginner Tip:** Even if you run locally without Docker (`OTEL_EXPORTER_OTLP_ENDPOINT` and `PHOENIX_COLLECTOR_ENDPOINT` empty), `InMemorySpanRecorder` in `shared/telemetry.py` captures every workflow span so `GET /api/runs/{run_id}/trace` still returns the full span waterfall. `_IgnoreProbesSampler` automatically drops `/health`, `/api/health`, `/inspector`, and `/` probe spans so traces stay clean.
 
 ## 3. Jaeger vs. Arize Phoenix (Infrastructure vs. AI Observability)
 - **Jaeger (`http://localhost:16686`):** Best for **distributed systems** debugging—HTTP calls across `coordinator -> flight-service / hotel-service / guide-weather-service`, 503 retries, and rollback latency.
@@ -30,7 +30,7 @@ Look at [`shared/telemetry.py`](../shared/telemetry.py):
 
 ## 4. Step-by-Step: Inspecting a Trace in Jaeger & Phoenix
 1. Start the stack: `docker compose up -d --build`
-2. Run a trip on http://localhost:8000 and open the **Observability (Jaeger & Phoenix)** tab.
+2. Run a trip on http://localhost:8000 and click **Arize Phoenix ↗** or **Jaeger Trace ↗** under the assistant's reply (or open **Real Tools ▾** in the header).
 3. Click **Inspect in Jaeger UI** (http://localhost:16686) or **Inspect in Arize Phoenix** (http://localhost:6006, project `travel-case-study`).
 4. In Jaeger, select Service = `coordinator` -> Click **Find Traces** to inspect:
    - `llm.tier`, `llm.model`, `llm.prompt_tokens`, `llm.cost_usd`

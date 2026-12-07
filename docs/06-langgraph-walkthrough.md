@@ -39,7 +39,7 @@ When LangGraph hits `interrupt(payload)` inside a node, it pauses execution. Whe
 If we had placed HTTP hold calls inside `hold_and_approve_node`, resuming would call the hold API twice. By putting `atomic_place_holds()` in `prepare_hold_node` and keeping `hold_and_approve_node` **pure** (only calling `interrupt()` + returning `Command(goto=...)`), side effects execute **exactly once**.
 
 ## 4. Inspecting the Live Graph & LangGraph Studio
-- **Compiled Mermaid View (`GET /api/graph/mermaid`):** Open the **LangGraph Pipeline (Mermaid)** tab on http://localhost:8000 to view the live topology exported directly via `StateGraph.get_graph(xray=True).draw_mermaid()`.
+- **Compiled Mermaid View (`GET /api/graph/mermaid`):** Call `GET http://localhost:8000/api/graph/mermaid` (or execute it in Swagger at `http://localhost:8000/docs`) to view the live topology exported directly via `StateGraph.get_graph(xray=True).draw_mermaid()`.
 - **LangGraph Studio (`langgraph.json` + `coordinator/studio.py`):** Install the optional studio extras and launch the interactive graph debugger on port `2024`:
   ```bash
   pip install -e ".[studio]"

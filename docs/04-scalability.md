@@ -28,7 +28,7 @@ As multi-turn conversations grow, passing full raw histories hits token limits a
 
 ## 5. Smart Model Routing (Fast Tier vs. Reasoning Tier)
 Using a heavy reasoning model for every trivial classification step wastes money and latency (Chapter 3, Fig. 3.6):
-- **Fast Tier** (`FAST_MODEL`, e.g., `gemini-2.5-flash` / `gpt-4o-mini`): used in `route` and `trip_brief` for fast classification and JSON extraction.
-- **Reasoning Tier** (`REASONING_MODEL`, e.g., `gemini-2.5-pro` / `gpt-4o`): used in `quote_and_budget` (Critic audit) and `confirm_booking` (verified dossier synthesis).
+- **Fast Tier** (`FAST_MODEL`, e.g., `gemini-3.5-flash-lite` / `gpt-4o-mini`): used in `route` and `trip_brief` for fast classification and JSON extraction.
+- **Reasoning Tier** (`REASONING_MODEL`, e.g., `gemini-3.5-flash` / `gpt-4o`): used in `quote_and_budget` (Critic audit) and `confirm_booking` (verified dossier synthesis).
 
-Check the **Trajectory Eval & Resilience** tab in the Web UI to see each call's tier, model, token count, and estimated USD cost.
+Check **Arize Phoenix** (`http://localhost:6006`) or `GET /api/runs/{run_id}` (`llm_usage`) to see each call's tier, model, token count, and estimated USD cost.

@@ -36,9 +36,9 @@ authority: 2
 
 ## 4. How It Connects to the Rest of the App
 - Loaded at startup by `LocalPolicyRAG` in [`services/guide_weather_service/rag.py`](../../services/guide_weather_service/rag.py).
-- Searched during `search_guide_weather_node` in [`coordinator/graph.py`](../../coordinator/graph.py) and interactively from the **RAG Playground** on `http://localhost:8003`.
+- Searched during `search_guide_weather_node` in [`coordinator/graph.py`](../../coordinator/graph.py) and interactively via Swagger UI (`POST /rag/search`) at `http://localhost:8003/docs` (with `RETRIEVER` spans visible in Arize Phoenix at `http://localhost:6006`).
 
 ---
 
 ## 5. Try It Yourself
-Add a new file like `POL-VISA-2026.md` with the 4-line header (`doc_id`, `title`, `effective_date`, `authority`), restart `guide-weather-service`, and test searching for it at **http://localhost:8003**!
+Add a new file like `POL-VISA-2026.md` with the 4-line header (`doc_id`, `title`, `effective_date`, `authority`), restart `guide-weather-service`, and test searching for it via `POST /rag/search` at **http://localhost:8003/docs**!

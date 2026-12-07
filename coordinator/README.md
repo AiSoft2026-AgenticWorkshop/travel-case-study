@@ -4,7 +4,7 @@
 Think of a busy travel agency:
 - The **travel coordinator** sits at the central desk. They don't fly airplanes or clean hotel rooms themselves—instead, they talk to the traveler, check the budget, call the airline and hotel desks in parallel, pause to ask for your approval before charging your card, and handle emergencies if a flight gets cancelled.
 
-This `coordinator/` folder is that **central desk ("The Brain")**. It runs the AI agent workflow, enforces every safety guardrail, remembers where each trip is paused, and serves the main Mission Control web dashboard.
+This `coordinator/` folder is that **central desk ("The Brain")**. It runs the AI agent workflow, enforces every safety guardrail, remembers where each trip is paused, and serves the Travel AI Concierge Chatbot UI.
 
 ---
 
@@ -32,7 +32,7 @@ In production AI engineering (**Pillar 3: Container Isolation**), you should nev
 | [`service_clients.py`](service_clients.py) | **Phone Lines to the Services:** Calls `flight-service`, `hotel-service`, and `guide-weather-service` over real HTTP in Docker (`SERVICE_MODE=http`) or directly in Python RAM (`SERVICE_MODE=local`), while passing OpenTelemetry `traceparent` headers so traces connect across services. |
 | [`Dockerfile`](Dockerfile) | **Container Blueprint:** Instructions for Docker to package the coordinator into an isolated, non-root Linux container. |
 | [`__init__.py`](__init__.py) | Marks `coordinator/` as a Python package so files can import from `coordinator.*`. |
-| [`static/`](static/README.md) | Holds the single-file Mission Control Web Dashboard (`index.html`). |
+| [`static/`](static/README.md) | Holds the single-file Travel AI Concierge Chatbot UI (`index.html`). |
 
 ---
 
@@ -40,7 +40,7 @@ In production AI engineering (**Pillar 3: Container Isolation**), you should nev
 - Reads shared data contracts and tracing helpers from [`shared/`](../shared/README.md).
 - Calls the three microservices inside [`services/`](../services/README.md).
 - Saves checkpoints (so paused Human-in-the-Loop approvals survive restarts) into [`data/checkpoints.db`](../data/README.md).
-- Sends traces to **Jaeger** (`:16686`) and **Arize Phoenix** (`:6006`), and caches in **Redis** (`:6379`).
+- Sends traces to **Jaeger** (`:16686`) and **Arize Phoenix** (`:6006`), caches in **Redis** (`:6379`), and streams logs viewable in **Dozzle** (`:8082`).
 
 ---
 

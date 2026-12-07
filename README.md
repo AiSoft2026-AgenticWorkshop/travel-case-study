@@ -1,17 +1,21 @@
 # Istanbul Trip & Disruption Recovery — Production Multi-Agent Case Study
 
-A clean, beginner-friendly, **real** multi-agent implementation of the **Istanbul Trip & Disruption Recovery** case study from **AISoft 2026 Workshop — Chapter 3 (Production Engineering Standards)**.
+Welcome! This project is a clean, beginner-friendly, **real** multi-agent travel planner built for the **AISoft 2026 Workshop (Chapter 3 — Production Engineering Standards)**.
 
-It upgrades an ad-hoc notebook script across all **5 Production Pillars**:
-1. **Observability:** End-to-end **OpenTelemetry** distributed tracing across 4 Python services into **Jaeger UI**, plus a 5-invariant **Trajectory Evaluator**.
-2. **Explainability:** Auditable **ReAct** (`Question -> Thought -> Action -> Observation -> Final Answer`) decision trails + real local **TF-IDF RAG** over `data/policies/*.md` with authority/date conflict resolution.
-3. **Isolation:** 6-container **Docker Compose** architecture separating the orchestration "Brain" (`coordinator`) from isolated "Hands" (`flight-service` + A2A, `hotel-service`, `guide-weather-service` + RAG + MCP), plus `redis` and `jaeger`. Also runs locally in one command via `SERVICE_MODE=local`.
-4. **Scalability:** Async FastAPI + **LangGraph** parallel fan-out + persistent SQLite checkpointing (`AsyncSqliteSaver`) + **Redis** caching & P0 preemption queue + **Context Pruning** + **Smart Model Routing** (Fast tier vs Reasoning tier).
-5. **Fault Tolerance & Guardrails:** Strict Pydantic v2 contracts ("Contracts Before Prompts"), bounded retries, Backup GDS fallback (`IST-TK206-FB`), Weather Fault Containment Barrier, atomic hold with compensating rollback, idempotent confirmations, stale quote-version protection, PII scrubbing, and Human-in-the-Loop (HITL) interrupts.
+> **New to coding, Docker, or AI agents?** You are in the right place!
+> You do **not** need any paid API keys to run this project—it works out of the box in **Demo Mode (`LLM_PROVIDER=mock`)**, and every file includes links to plain-English guides in [`docs/`](docs/README.md).
 
 ---
 
-## Workflow & 6-Container Architecture
+## What Does This App Do?
+
+Imagine asking an AI travel agent: *"Plan a 3-day Istanbul trip under $600 with history and street food."*
+Instead of a single fragile script, this app coordinates **4 isolated services** using **LangGraph** to:
+1. Validate your request (and pause to ask if the destination is missing).
+2. Search **Flights**, **Hotels**, and **Guide/Weather/Policies** in parallel.
+3. Audit dates, Tuesday museum closures, and your hard `$600` budget cap.
+4. Place atomic holds and pause for **Human-in-the-Loop (HITL)** approval before spending money.
+5. Recover automatically if your return flight is cancelled after booking—preserving your confirmed hotel and rebooking via an external **A2A** airline agent.
 
 ```mermaid
 flowchart LR
@@ -35,34 +39,90 @@ flowchart LR
     Dis -->|cancelled| Rep[Replan Flight via P0 + A2A] --> Quote
 ```
 
+### The 5 Production Pillars (Chapter 3)
+1. **Observability:** End-to-end **OpenTelemetry** distributed tracing across 4 Python services into **Jaeger UI**, plus a 5-invariant **Trajectory Evaluator**.
+2. **Explainability:** Auditable **ReAct** (`Question -> Thought -> Action -> Observation -> Final Answer`) decision trails + real local **TF-IDF RAG** over [`data/policies/*.md`](data/policies/POL-BAG-2026.md) with authority/date conflict resolution.
+3. **Isolation:** 6-container **Docker Compose** architecture separating the orchestration "Brain" (`coordinator`) from isolated "Hands" (`flight-service` + A2A, `hotel-service`, `guide-weather-service` + RAG + MCP), plus `redis` and `jaeger`. Also runs locally without Docker via `SERVICE_MODE=local`.
+4. **Scalability:** Async FastAPI + **LangGraph** parallel fan-out + persistent SQLite checkpointing (`AsyncSqliteSaver`) + **Redis** caching & P0 preemption queue + **Context Pruning** + **Smart Model Routing** (Fast tier vs Reasoning tier).
+5. **Fault Tolerance & Guardrails:** Strict Pydantic v2 contracts ("Contracts Before Prompts"), bounded retries, Backup GDS fallback (`IST-TK206-FB`), Weather Fault Containment Barrier, atomic hold with compensating rollback, idempotent confirmations, stale quote-version protection, PII scrubbing, and HITL interrupts.
+
 ---
 
-## 2-Minute Quick Start
+## Step-by-Step Setup for Beginners
 
-### Option A — Full 6-Container Stack with Docker Compose (Recommended)
+### Step 0: Prerequisites (Choose One Path)
 
-Includes **Jaeger UI** (`http://localhost:16686`) and **Redis** out of the box:
+You only need **Path A** (Docker Desktop — easiest, includes Jaeger & Redis) **OR** **Path B** (Python — no Docker required).
+
+| Tool | Required For | Check If Installed | Download Link |
+| --- | --- | --- | --- |
+| **Git** *(optional)* | Downloading the code | `git --version` | https://git-scm.com/downloads |
+| **Docker Desktop** | **Path A** (Full 6-container stack) | `docker --version` | https://www.docker.com/products/docker-desktop/ |
+| **Python 3.11+** | **Path B** (Local Python only) | `python3 --version` *(macOS/Linux)* or `python --version` *(Windows)* | https://www.python.org/downloads/ |
+
+---
+
+### Step 1: Download the Code
+
+Open your terminal (**Terminal** on macOS/Linux, or **PowerShell** on Windows) and run:
 
 ```bash
-cp .env.example .env
-docker compose up -d --build
+git clone https://github.com/AiSoft2026-AgenticWorkshop/travel-case-study.git
+cd travel-case-study
 ```
 
-Open:
-- **Interactive Case Study Dashboard:** http://localhost:8000
-- **Jaeger Distributed Trace UI:** http://localhost:16686
+> **Don't have Git?** On the GitHub page, click the green **`<> Code`** button -> **Download ZIP**, unzip it, and `cd` into the unzipped `travel-case-study` folder.
 
-Stop cleanly:
-```bash
-docker compose down -v
-```
+---
 
-### Option B — Local Python (Zero Docker Required)
+### Step 2: Create Your `.env` File
 
-Runs the exact same microservices in-process via `httpx.ASGITransport` (`SERVICE_MODE=local`):
+`.env` is a local settings file (ignored by Git so you never accidentally upload secret keys). Create yours from the template:
 
+**macOS / Linux:**
 ```bash
 cp .env.example .env
+```
+
+**Windows (PowerShell):**
+```powershell
+Copy-Item .env.example .env
+```
+
+*(You do not need to edit `.env` yet—Demo Mode works with zero changes!)*
+
+---
+
+### Step 3: Run the Project (Pick Path A or Path B)
+
+#### Path A — Full 6-Container Stack with Docker Compose (Recommended)
+
+This starts all 4 Python services plus **Redis** and **Jaeger UI**.
+
+1. Make sure **Docker Desktop** is open and running.
+2. Start everything:
+   ```bash
+   docker compose up -d --build
+   ```
+   *(The first build takes ~2–4 minutes while downloading Python, Redis, and Jaeger images. Subsequent starts take a few seconds.)*
+3. Check that all 6 containers are healthy/running:
+   ```bash
+   docker compose ps
+   ```
+4. Open in your browser:
+   - **Interactive Case Study Dashboard:** http://localhost:8000
+   - **Jaeger Distributed Trace UI:** http://localhost:16686
+5. When you are done, stop and clean up containers:
+   ```bash
+   docker compose down -v
+   ```
+
+#### Path B — Local Python (No Docker Required)
+
+Runs the exact same 3 microservices in-process via `httpx.ASGITransport` (`SERVICE_MODE=local`).
+
+**macOS / Linux:**
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -71,26 +131,63 @@ pip install -r requirements.txt
 uvicorn coordinator.main:app --reload --port 8000
 ```
 
-Or run the beginner terminal walkthrough:
+**Windows (PowerShell):**
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+# Start the Web Dashboard & API
+uvicorn coordinator.main:app --reload --port 8000
+```
+
+Then open http://localhost:8000 in your browser!
+
+**Want to run in your terminal without a browser, or run the automated tests?** (With `.venv` activated):
 ```bash
+# Run the beginner terminal walkthrough
 python scripts/demo_cli.py --scenario disruption-25
+
+# Run all 14 automated tests
+pytest -v tests/
 ```
 
 ---
 
-## Switching from Demo Mode (`mock`) to Real LLMs (Gemini / OpenAI)
+## Your First 3-Minute Walkthrough
 
-By default, `.env` uses `LLM_PROVIDER=mock` so anyone can clone and test every workflow path with **zero API keys**. To use a real LLM:
+Once http://localhost:8000 is open:
 
-1. Open `.env` and set:
-   ```env
-   LLM_PROVIDER=gemini
-   GEMINI_API_KEY=your-real-gemini-api-key
-   FAST_MODEL=gemini-2.5-flash
-   REASONING_MODEL=gemini-2.5-pro
-   ```
-   *(Or set `LLM_PROVIDER=openai` with `OPENAI_API_KEY=...` and optional `OPENAI_BASE_URL=http://localhost:11434/v1` for local Ollama.)*
-2. Restart the server or `docker compose up -d --build`.
+1. Leave the default request (`Plan a 3-day Istanbul trip under $600 with history and street food.`) and click **Run Case Study**.
+2. Notice the graph pauses at **Hold & Approve** (`$580 <= $600` cap, `$20` margin).
+3. Click **Approve Quote v1** -> a receipt (`RCPT-...`) is issued and synced via MCP to `data/calendar_events.json`.
+4. Click **Trigger Return Flight Cancellation** -> watch `Replan Flight` preserve hotel `HTL-SULTAN-01`, preempt the `P0` queue, and rebook via A2A (`$595`).
+5. Click **Approve Quote v2**, then **End Scenario Cleanly**.
+6. Explore the **4 Tabs** below the graph:
+   - **Itinerary & Ledger:** Quote versions, holds, MCP calendar event, and PII-scrubbed dossier.
+   - **Explainability (ReAct & RAG):** Specialist `Question -> Thought -> Action -> Observation -> Final Answer` trails and `[POL-BAG-2026]` / `[POL-MUSEUM-2026]` citations.
+   - **Observability (OTel Spans):** Span waterfall across services (plus **Open Jaeger UI** at http://localhost:16686 if using Docker).
+   - **Trajectory Eval & Resilience:** Automated `5/5` invariant scorecard and `P0` queue preemption view.
+
+---
+
+## Optional: Switch from Demo Mode (`mock`) to a Real LLM
+
+By default, `.env` sets `LLM_PROVIDER=mock`. To connect a real AI model:
+
+1. **Google Gemini (Free tier available):**
+   - Get a free API key at https://aistudio.google.com/apikey.
+   - Open `.env` and update:
+     ```env
+     LLM_PROVIDER=gemini
+     GEMINI_API_KEY=paste-your-key-here
+     FAST_MODEL=gemini-2.5-flash
+     REASONING_MODEL=gemini-2.5-pro
+     ```
+2. **OpenAI or Local Ollama:**
+   - For OpenAI, set `LLM_PROVIDER=openai`, `OPENAI_API_KEY=...`, `FAST_MODEL=gpt-4o-mini`, `REASONING_MODEL=gpt-4o`.
+   - For local Ollama, set `LLM_PROVIDER=openai`, `OPENAI_API_KEY=ollama`, `OPENAI_BASE_URL=http://localhost:11434/v1`, and your model names.
+3. Restart your server (`Ctrl+C` then rerun `uvicorn ...`), or run `docker compose up -d --build`.
 
 ---
 
@@ -98,10 +195,37 @@ By default, `.env` uses `LLM_PROVIDER=mock` so anyone can clone and test every w
 
 1. **Happy Path & Disruption Recovery (`+$15 -> $595`):** Run with default `$600` cap -> Approve Quote v1 (`$580`) -> Trigger Return Flight Cancellation -> Observe P0 Priority Queue preemption, hotel `HTL-SULTAN-01` preservation, and A2A replacement (`$595 <= $600`).
 2. **Budget Shortfall & Raising Cap (`+$25 -> $605`):** Switch disruption preset to `+$25 net -> $605` -> Approve v1 -> Trigger Cancellation -> Observe `Shortfall Ask` HITL pause -> Raise cap to `$605` -> Approve v2.
-3. **Fault Containment & Retry/Fallback:** Set Flight Fault Mode to `Persistent 503` and check `Simulate Weather 503` -> Observe Backup GDS fallback (`IST-TK206-FB`, `$268`) while weather failure is isolated cleanly without crashing the trip!
+3. **Fault Containment & Retry/Fallback:** Set Flight Fault Mode to `Persistent 503` and check `Simulate Weather 503` -> Observe Backup GDS fallback (`IST-TK206-FB`, `$268`) while weather failure is isolated cleanly without crashing the trip.
 4. **Atomic Compensating Rollback:** Check `Simulate Hotel Hold 500` -> Observe the flight hold being placed and immediately rolled back when the hotel hold fails (zero partial bookings).
 5. **Distributed Tracing in Jaeger & Redis Cache Hit:** Run the same search twice in Docker Compose, then open http://localhost:16686 (`service=coordinator`) to compare the first run (HTTP spans across 4 containers) with the second run (`cache.hit=true`).
 6. **Guardrails & Idempotency:** Select `Restricted: export_traveler_pii` to see the Input Guardrail block before any ledger write, or click `Test Stale v1 Approval` after editing a quote (`409` blocked).
+
+---
+
+## Project Folder Map
+
+| Folder / File | What Lives Here (Plain English) |
+| --- | --- |
+| [`coordinator/`](coordinator/graph.py) | **"The Brain"** — LangGraph workflow, FastAPI server, LLM router, guardrails, Redis cache, and the Web Dashboard (`static/index.html`). |
+| [`services/`](services/flight_service/main.py) | **"The Hands"** — 3 isolated microservices (`flight_service` + A2A, `hotel_service`, `guide_weather_service` + RAG + MCP). |
+| [`shared/`](shared/schemas.py) | Pydantic v2 data contracts (`schemas.py`) and OpenTelemetry tracing setup (`telemetry.py`) shared across all services. |
+| [`data/policies/`](data/policies/POL-BAG-2026.md) | Grounded Markdown travel policies used by the RAG retriever (`POL-BAG-2025` vs `POL-BAG-2026`, `POL-MUSEUM-2026`, etc.). |
+| [`scripts/demo_cli.py`](scripts/demo_cli.py) | Terminal runner to test scenarios without opening a browser. |
+| [`tests/`](tests/test_workflow_paths.py) | Automated `pytest` suite covering all workflow branches and the 5 pillars. |
+| [`docs/`](docs/README.md) | Step-by-step educational guides explaining every pattern in the code. |
+
+---
+
+## Troubleshooting for Beginners
+
+- **Port `8000` is already in use:** Stop whatever is using port `8000`, OR run on port `8010`:
+  - Docker: `COORDINATOR_PORT=8010 docker compose up -d --build` (then open http://localhost:8010)
+  - Local Python: `uvicorn coordinator.main:app --reload --port 8010`
+- **Docker says "Cannot connect to the Docker daemon":** Open the **Docker Desktop** app and wait until its status says "Running", then re-run `docker compose up -d --build`.
+- **Windows says `python3` not found:** Use `python` instead of `python3` (e.g., `python -m venv .venv`).
+- **Windows PowerShell blocks `Activate.ps1`:** Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, then re-run `.\.venv\Scripts\Activate.ps1`.
+- **Changes to `.env` did not apply:** Restart `uvicorn` (`Ctrl+C` and start again) or run `docker compose up -d` so containers reload `.env`.
+- **Running offline (no internet):** Live weather (Open-Meteo) and FX (Frankfurter) automatically fall back to built-in Istanbul fixtures after a 3-second timeout—no errors!
 
 ---
 

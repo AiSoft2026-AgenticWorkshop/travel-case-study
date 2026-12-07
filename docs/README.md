@@ -4,7 +4,8 @@ Welcome! If you are new to LangGraph, Docker, OpenTelemetry, or multi-agent arch
 
 ## Recommended Reading Order
 
-1. **[06 · LangGraph Workflow Walkthrough](06-langgraph-walkthrough.md)** — Start here to see how the visual workflow diagram maps line-by-line into `TripState` and `coordinator/graph.py`.
+0. **[Step-by-Step Setup for Beginners](../README.md#step-by-step-setup-for-beginners)** — Start here if you have not cloned, configured `.env`, and run the app yet (covers macOS, Linux, Windows, Docker, and local Python).
+1. **[06 · LangGraph Workflow Walkthrough](06-langgraph-walkthrough.md)** — See how the visual workflow diagram maps line-by-line into `TripState` and `coordinator/graph.py`.
 2. **[01 · Observability & Trajectory Evaluation](01-observability.md)** — Understand why `print()` breaks down in multi-agent systems and how to inspect real OpenTelemetry spans in Jaeger.
 3. **[02 · Explainability: ReAct & Grounded RAG](02-explainability.md)** — Learn how specialists "think out loud" and resolve conflicting policy bulletins (`POL-BAG-2026` vs `POL-BAG-2025`).
 4. **[03 · Container Isolation, MCP & A2A](03-isolation-docker.md)** — Read a beginner-friendly breakdown of our 15-line Dockerfiles, Docker Compose networking, MCP JSON-RPC, and A2A Agent Cards.

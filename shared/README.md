@@ -18,8 +18,7 @@ Think of `shared/` as the **shared rulebook and toolbox** copied into all 4 Dock
 | File | Plain-English Purpose |
 |---|---|
 | [`schemas.py`](schemas.py) | **Strict Data Contracts (Pydantic v2):** Defines `RunTripRequest`, `TripBrief`, `FlightOption`, `HotelOption`, `WeatherSummary`, `PolicyCitation`, `Quote`, `BookingLedger`, `ReActStep`, `ExecutionEvent`, and `TrajectoryEvaluation`. |
-| [`telemetry.py`](telemetry.py) | **OpenTelemetry + OpenInference Plumbing:** Configures `TracerProvider`, exports spans to both **Jaeger** (`OTEL_EXPORTER_OTLP_ENDPOINT`) and **Arize Phoenix** (`PHOENIX_COLLECTOR_ENDPOINT`), captures spans in-memory (`InMemorySpanRecorder`) for local mode, and injects/extracts W3C `traceparent` HTTP headers. |
-| [`service_ui.py`](service_ui.py) | **Shared Inspector UI Shell:** Generates the consistent HTML/CSS/JavaScript console (`render_service_console`) with the Mission Control Dock and 2-second auto-refresh used by `:8001`, `:8002`, and `:8003`. |
+| [`telemetry.py`](telemetry.py) | **OpenTelemetry + OpenInference Plumbing:** Configures `TracerProvider` with `_IgnoreProbesSampler` (filtering noisy `/health` and `/inspector` probes), exports spans to both **Jaeger** (`OTEL_EXPORTER_OTLP_ENDPOINT`) and **Arize Phoenix** (`PHOENIX_COLLECTOR_ENDPOINT`), captures spans in-memory (`InMemorySpanRecorder`), and suppresses noisy probe access logs. |
 | [`__init__.py`](__init__.py) | Marks `shared/` as a Python package. |
 
 ---

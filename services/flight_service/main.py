@@ -14,12 +14,13 @@ Learn more in the educational guide:
 from __future__ import annotations
 
 import json
+import logging
 from collections import deque
 from datetime import datetime, timezone
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from services.flight_service.providers import (
@@ -31,10 +32,12 @@ from services.flight_service.providers import (
     search_duffel_flights,
 )
 from shared.schemas import FlightOption
-from shared.service_ui import render_service_console
 from shared.telemetry import get_tracer, install_fastapi_tracing_middleware, setup_telemetry
 
 SERVICE_NAME = "flight-service"
+if not logging.getLogger().handlers:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logger = logging.getLogger(SERVICE_NAME)
 setup_telemetry(SERVICE_NAME)
 
 app = FastAPI(title="Istanbul Flight & A2A Service", version="1.0.0")
@@ -58,6 +61,8 @@ def _record_event(kind: str, detail: str, status: str = "ok") -> None:
             "status": status,
         }
     )
+    log_fn = logger.warning if status == "err" else logger.info
+    log_fn("[flight-service] %s: %s", kind, detail)
 
 FLIGHT_CATALOG: dict[str, list[FlightOption]] = {
     "2026-05-10": [
@@ -388,135 +393,7 @@ async def inspector_state() -> dict[str, Any]:
     }
 
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-async def flight_inspector_ui() -> HTMLResponse:
-    body = """
-    <div class="kpi-grid" id="kpis"></div>
-
-    <div class="grid-2">
-      <div class="card">
-        <h2>Container-Local Flight Holds &amp; Idempotency</h2>
-        <p class="muted">Owned exclusively by <span class="mono">flight-service</span> RAM. Watch holds move <span class="pill wait">held</span> &rarr; <span class="pill ok">confirmed</span> or <span class="pill err">released</span> on atomic rollback.</p>
-        <table>
-          <thead><tr><th>Hold ID</th><th>Flight</th><th>Status</th><th>PNR</th><th>Ver</th></tr></thead>
-          <tbody id="holds-body"><tr><td colspan="5" class="muted">No holds yet.</td></tr></tbody>
-        </table>
-      </div>
-
-      <div class="card">
-        <h2>A2A Airline Rebooking Agent (<span class="mono">/.well-known/agent.json</span>)</h2>
-        <p class="muted">External peer agent delegating post-booking replacement quotes via <span class="mono">POST /a2a/tasks</span>.</p>
-        <div class="btn-row">
-          <button class="gold" onclick="testA2A('affordable_15')">Test A2A: +$15 Replacement</button>
-          <button class="secondary" onclick="testA2A('over_budget_25')">Test A2A: +$25 Shortfall</button>
-        </div>
-        <pre id="agent-card-pre">Loading Agent Card...</pre>
-        <table>
-          <thead><tr><th>Task ID</th><th>Scenario</th><th>Replacement</th><th>Price / Credit</th></tr></thead>
-          <tbody id="a2a-body"><tr><td colspan="4" class="muted">No A2A tasks yet.</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="card">
-        <h2>Flight Catalog Inventory</h2>
-        <table>
-          <thead><tr><th>Flight</th><th>Airline</th><th>Route</th><th>Date</th><th>Price</th><th>Provider</th></tr></thead>
-          <tbody id="catalog-body"></tbody>
-        </table>
-      </div>
-
-      <div class="card">
-        <h2>Recent Service Activity</h2>
-        <table>
-          <thead><tr><th>Type</th><th>Detail</th><th>Time</th></tr></thead>
-          <tbody id="events-body"><tr><td colspan="3" class="muted">Waiting for requests...</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-    """
-    script = """
-    async function testA2A(scenario) {
-      const taskId = 'UI-A2A-' + Math.random().toString(16).slice(2, 6).toUpperCase();
-      await fetch('/a2a/tasks', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ task_id: taskId, affected_flight_id: 'IST-TK204', scenario })
-      });
-      await refreshInspector();
-    }
-
-    function statusPill(st) {
-      const cls = st === 'confirmed' || st === 'ok' ? 'ok' : st === 'released' || st === 'err' ? 'err' : st === 'edit' ? 'edit' : 'wait';
-      return `<span class="pill ${cls}">${escapeHtml(st)}</span>`;
-    }
-
-    async function refreshInspector() {
-      try {
-        const res = await fetch('/inspector');
-        const data = await res.json();
-        document.getElementById('status-pill').textContent = 'Healthy · ' + new Date().toLocaleTimeString();
-        const c = data.counts;
-        document.getElementById('kpis').innerHTML = [
-          ['Provider Mode', data.provider_mode || 'fixture'],
-          ['Active Holds', c.active_holds],
-          ['Confirmed PNRs', c.confirmed_holds],
-          ['Released / Rolled Back', c.released_holds],
-          ['503 Faults Injected', c.faults_injected],
-          ['A2A Tasks', c.a2a_tasks_count],
-          ['Idempotent Ops', c.operations_count],
-        ].map(([k, v]) => `<div class="kpi"><div class="kpi-label">${escapeHtml(k)}</div><div class="kpi-val" style="font-size:${typeof v === 'string' ? '16px' : '22px'};">${escapeHtml(v)}</div></div>`).join('');
-
-        document.getElementById('holds-body').innerHTML = data.holds.length
-          ? data.holds.map(h => `<tr>
-              <td class="mono">${escapeHtml(h.hold_id)}</td>
-              <td class="mono">${escapeHtml(h.flight_id)}</td>
-              <td>${statusPill(h.status)}</td>
-              <td class="mono">${escapeHtml(h.pnr || '-')}</td>
-              <td>v${escapeHtml(h.quote_version || '-')}</td>
-            </tr>`).join('')
-          : '<tr><td colspan="5" class="muted">No holds yet. Run a trip from Coordinator (:8000).</td></tr>';
-
-        document.getElementById('agent-card-pre').textContent = JSON.stringify(data.agent_card, null, 2);
-        document.getElementById('a2a-body').innerHTML = data.a2a_tasks.length
-          ? data.a2a_tasks.map(t => `<tr>
-              <td class="mono">${escapeHtml(t.task_id)}</td>
-              <td class="mono">${escapeHtml(t.scenario)}</td>
-              <td class="mono">${escapeHtml(t.replacement_flight_id)}</td>
-              <td class="mono">$${escapeHtml(t.price_usd)} / $${escapeHtml(t.airline_credit_usd)}</td>
-            </tr>`).join('')
-          : '<tr><td colspan="4" class="muted">No A2A disruption tasks yet.</td></tr>';
-
-        document.getElementById('catalog-body').innerHTML = data.catalog.map(f => `<tr>
-          <td class="mono">${escapeHtml(f.flight_id)}</td>
-          <td>${escapeHtml(f.airline)}</td>
-          <td class="mono">${escapeHtml(f.route)}</td>
-          <td class="mono">${escapeHtml(f.departure_date)}</td>
-          <td class="mono">$${escapeHtml(f.price_usd)}</td>
-          <td class="mono">${escapeHtml(f.provider)}</td>
-        </tr>`).join('');
-
-        document.getElementById('events-body').innerHTML = data.recent_events.length
-          ? data.recent_events.map(e => `<tr>
-              <td>${statusPill(e.status)} <span class="mono">${escapeHtml(e.kind)}</span></td>
-              <td>${escapeHtml(e.detail)}</td>
-              <td class="mono muted">${escapeHtml(e.timestamp.slice(11, 19))}</td>
-            </tr>`).join('')
-          : '<tr><td colspan="3" class="muted">Waiting for requests...</td></tr>';
-      } catch (err) {
-        document.getElementById('status-pill').textContent = 'Inspector error';
-      }
-    }
-    """
-    return HTMLResponse(
-        render_service_console(
-            title="Flight & A2A Rebooking Microservice",
-            subtitle="Isolated flight inventory, GDS 503 fault injection, idempotent holds, and A2A peer agent",
-            service_name=SERVICE_NAME,
-            port=8001,
-            pillar_badge="Pillar 3 · Isolation & A2A",
-            body_html=body,
-            script_js=script,
-        )
-    )
+@app.get("/", include_in_schema=False)
+async def root_to_swagger() -> RedirectResponse:
+    """Redirect service root to FastAPI interactive Swagger UI (`/docs`)."""
+    return RedirectResponse(url="/docs")

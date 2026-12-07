@@ -13,9 +13,12 @@ async def test_microservice_inspector_uis_and_live_state() -> None:
     from services.hotel_service.main import app as hotel_app
 
     async with AsyncClient(transport=ASGITransport(app=flight_app), base_url="http://flight") as fc:
-        r_html = await fc.get("/")
-        assert r_html.status_code == 200
-        assert "Flight &amp; A2A Rebooking Microservice" in r_html.text
+        r_root = await fc.get("/", follow_redirects=False)
+        assert r_root.status_code == 307
+        assert r_root.headers["location"] == "/docs"
+        r_docs = await fc.get("/docs")
+        assert r_docs.status_code == 200
+        assert "Swagger UI" in r_docs.text
 
         r_a2a = await fc.post(
             "/a2a/tasks",
@@ -31,9 +34,12 @@ async def test_microservice_inspector_uis_and_live_state() -> None:
         assert body["agent_card"]["agent_id"] == "a2a://anatolia-sky-rebooker"
 
     async with AsyncClient(transport=ASGITransport(app=hotel_app), base_url="http://hotel") as hc:
-        r_html = await hc.get("/")
-        assert r_html.status_code == 200
-        assert "Hotel Inventory &amp; Atomic Rollback Microservice" in r_html.text
+        r_root = await hc.get("/", follow_redirects=False)
+        assert r_root.status_code == 307
+        assert r_root.headers["location"] == "/docs"
+        r_docs = await hc.get("/docs")
+        assert r_docs.status_code == 200
+        assert "Swagger UI" in r_docs.text
 
         r_insp = await hc.get("/inspector")
         assert r_insp.status_code == 200
@@ -42,9 +48,12 @@ async def test_microservice_inspector_uis_and_live_state() -> None:
         assert body["counts"]["hotels_count"] == 3
 
     async with AsyncClient(transport=ASGITransport(app=guide_app), base_url="http://guide") as gc:
-        r_html = await gc.get("/")
-        assert r_html.status_code == 200
-        assert "Guide, Policy RAG, Weather &amp; MCP Microservice" in r_html.text
+        r_root = await gc.get("/", follow_redirects=False)
+        assert r_root.status_code == 307
+        assert r_root.headers["location"] == "/docs"
+        r_docs = await gc.get("/docs")
+        assert r_docs.status_code == 200
+        assert "Swagger UI" in r_docs.text
 
         r_rag = await gc.post("/rag/search", json={"query": "baggage allowance", "top_k": 2})
         assert r_rag.status_code == 200
@@ -64,7 +73,7 @@ async def test_coordinator_health_links_and_mermaid_graph(client: AsyncClient) -
     assert r_h.status_code == 200
     h = r_h.json()
     assert "phoenix_ui_url" in h
-    assert set(h["ui_links"].keys()) >= {"jaeger", "phoenix", "redis", "flight", "hotel", "guide", "langgraph_studio"}
+    assert set(h["ui_links"].keys()) >= {"jaeger", "phoenix", "redis", "dozzle", "flight", "hotel", "guide", "langgraph_studio", "duffel"}
 
     r_m = await client.get("/api/graph/mermaid")
     assert r_m.status_code == 200
@@ -102,13 +111,23 @@ async def test_openinference_span_attributes_recorded(client: AsyncClient) -> No
 
 
 @pytest.mark.asyncio
-async def test_studio_graph_minimal_input_invocation() -> None:
+async def test_studio_graph_minimal_input_invocation(monkeypatch: pytest.MonkeyPatch) -> None:
     from langgraph.checkpoint.memory import MemorySaver
 
+    from coordinator.config import settings
     from coordinator.graph import build_travel_graph
     from coordinator.studio import graph as studio_graph
 
     assert studio_graph is not None
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    monkeypatch.setenv("USE_LIVE_WEATHER", "false")
+    monkeypatch.setenv("USE_LIVE_FX", "false")
+    monkeypatch.setenv("USE_LIVE_FLIGHTS", "false")
+    monkeypatch.setenv("USE_LIVE_HOTELS", "false")
+    monkeypatch.setenv("DUFFEL_API_KEY", "")
+    monkeypatch.setenv("LITEAPI_API_KEY", "")
+    monkeypatch.setattr(settings, "llm_provider", "mock")
+
     # Verify intake_node normalizes missing defaults when invoked with only request_text
     mem_graph = build_travel_graph(checkpointer=MemorySaver())
     res = await mem_graph.ainvoke(

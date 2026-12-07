@@ -52,6 +52,15 @@ services:
     networks:
       - travel-net
 
+  dozzle:
+    image: amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "8082:8080"   # Dozzle Live Container Logs UI
+    networks:
+      - travel-net
+
   flight-service:
     build:
       context: .
@@ -148,9 +157,10 @@ services:
       - JAEGER_UI_URL=http://localhost:16686
       - PHOENIX_UI_URL=http://localhost:6006
       - REDIS_UI_URL=http://localhost:8081
-      - FLIGHT_UI_URL=http://localhost:8001
-      - HOTEL_UI_URL=http://localhost:8002
-      - GUIDE_UI_URL=http://localhost:8003
+      - DOZZLE_UI_URL=http://localhost:8082
+      - FLIGHT_UI_URL=http://localhost:8001/docs
+      - HOTEL_UI_URL=http://localhost:8002/docs
+      - GUIDE_UI_URL=http://localhost:8003/docs
       - LLM_PROVIDER=${LLM_PROVIDER:-mock}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}

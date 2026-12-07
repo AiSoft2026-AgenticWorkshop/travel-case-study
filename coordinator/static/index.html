@@ -3,360 +3,405 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Istanbul Trip &amp; Disruption Recovery — Chapter 3 Case Study</title>
+  <title>Istanbul Trip AI Concierge</title>
   <style>
     :root {
-      --paper: #F8F7F3;
-      --surface: #FCFBF8;
-      --ink: #1C2229;
-      --muted: #5C6672;
+      --bg: #F6F7F9;
+      --surface: #FFFFFF;
+      --ink: #161E29;
+      --muted: #5F6B7A;
       --navy: #0E254E;
       --gold: #DBB001;
-      --border: #DCD9CF;
-      --ok: #1E7A4A;
-      --warn: #B7791F;
-      --err: #B83232;
+      --border: #E2E6EC;
+      --user-bg: #0E254E;
+      --ok: #157347;
+      --ok-bg: #E7F5EE;
+      --warn: #9A6700;
+      --warn-bg: #FFF5D6;
+      --err: #B42318;
+      --err-bg: #FEF3F2;
     }
     * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
     body {
-      margin: 0;
-      font-family: "Inter", "Fira Sans", system-ui, -apple-system, sans-serif;
-      background: var(--paper);
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
       color: var(--ink);
-      line-height: 1.45;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.5;
     }
+
+    /* Top Minimal Header */
     header {
-      background: var(--navy);
-      color: #fff;
-      padding: 14px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 3px solid var(--gold);
+      gap: 12px;
+      flex-shrink: 0;
     }
-    header h1 { margin: 0; font-size: 18px; font-weight: 600; }
-    header .sub { font-size: 12px; color: #D4DCE8; }
-    .badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .badge {
-      font-size: 11px;
-      padding: 4px 10px;
+    .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 700; color: var(--navy); }
+    .status-pill {
+      font-size: 11.5px;
+      padding: 3px 9px;
       border-radius: 999px;
-      background: rgba(255,255,255,0.12);
-      border: 1px solid rgba(255,255,255,0.22);
-      color: #fff;
-      text-decoration: none;
+      background: #EFF3F8;
+      color: var(--navy);
+      font-weight: 500;
     }
-    .badge.gold { background: var(--gold); color: var(--ink); font-weight: 600; border-color: var(--gold); }
-    .dock {
-      background: #132F63;
-      border-bottom: 1px solid rgba(255,255,255,0.14);
-      padding: 8px 24px;
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      align-items: center;
-      font-size: 12px;
-    }
-    .dock-label { color: #B9C7DC; font-weight: 600; margin-right: 4px; }
-    .dock a {
-      color: #E8EEF7;
-      text-decoration: none;
-      padding: 3px 10px;
-      border-radius: 999px;
-      background: rgba(255,255,255,0.08);
-      border: 1px solid rgba(255,255,255,0.16);
-    }
-    .dock a:hover { background: rgba(255,255,255,0.18); }
-    .dock a.active {
-      background: var(--gold);
+    .header-actions { display: flex; align-items: center; gap: 8px; position: relative; }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      background: var(--surface);
       color: var(--ink);
-      border-color: var(--gold);
-      font-weight: 700;
+      transition: background 0.15s ease;
     }
-    main {
-      max-width: 1380px;
-      margin: 0 auto;
-      padding: 18px 20px 40px;
-      display: grid;
-      grid-template-columns: 330px 1fr;
-      gap: 18px;
-    }
-    @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
-    .card {
+    button:hover { background: #F1F4F8; }
+    button.primary { background: var(--navy); border-color: var(--navy); color: #fff; }
+    button.primary:hover { background: #16366F; }
+    button.gold { background: var(--gold); border-color: #C7A000; color: var(--ink); }
+    button.gold:hover { background: #E9BD08; }
+    button.danger { background: var(--err); border-color: var(--err); color: #fff; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .tools-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      width: 270px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 14px 16px;
-      margin-bottom: 14px;
+      box-shadow: 0 12px 28px rgba(14, 37, 78, 0.14);
+      padding: 6px;
+      z-index: 50;
     }
-    .card h2 {
-      margin: 0 0 10px;
-      font-size: 14px;
+    .tools-menu.open { display: block; }
+    .tools-menu .menu-section {
+      font-size: 10.5px;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--navy);
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 6px;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      padding: 6px 10px 3px;
     }
-    label { display: block; font-size: 12px; font-weight: 600; margin-top: 10px; color: var(--navy); }
-    input[type="text"], input[type="number"], select, textarea {
-      width: 100%;
-      margin-top: 4px;
-      padding: 7px 9px;
-      border: 1px solid var(--border);
+    .tools-menu a {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 10px;
       border-radius: 6px;
-      font-size: 13px;
-      background: #fff;
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 12.5px;
+    }
+    .tools-menu a:hover { background: #F3F5F9; }
+    .tools-menu a span.port { font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); }
+
+    /* Centered Chat Stream */
+    .chat-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 16px 28px;
+    }
+    .chat-container {
+      max-width: 820px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .welcome-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      text-align: center;
+      margin-top: 24px;
+    }
+    .welcome-box h2 { margin: 0 0 6px; font-size: 19px; color: var(--navy); }
+    .welcome-box p { margin: 0 0 16px; color: var(--muted); font-size: 13.5px; }
+    .starter-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      text-align: left;
+    }
+    .starter-btn {
+      background: #F9FAFC;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-weight: 500;
+      font-size: 12.5px;
       color: var(--ink);
     }
-    .check-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12.5px; }
-    .check-row input { width: auto; margin: 0; }
-    button {
-      cursor: pointer;
-      border: 1px solid var(--navy);
-      border-radius: 6px;
-      padding: 8px 13px;
-      font-size: 12.5px;
-      font-weight: 600;
-      background: var(--navy);
+    .starter-btn strong { display: block; color: var(--navy); margin-bottom: 3px; font-size: 13px; }
+
+    .msg-row { display: flex; flex-direction: column; }
+    .msg-row.user { align-items: flex-end; }
+    .msg-row.assistant { align-items: flex-start; }
+
+    .bubble {
+      max-width: 88%;
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-size: 14px;
+    }
+    .msg-row.user .bubble {
+      background: var(--user-bg);
       color: #fff;
+      border-bottom-right-radius: 4px;
     }
-    button.secondary { background: #fff; color: var(--navy); }
-    button.gold { background: var(--gold); color: var(--ink); border-color: #B89300; }
-    button.danger { background: var(--err); border-color: var(--err); color: #fff; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-    .hitl-banner {
-      background: #FFF9E1;
-      border: 1.5px solid var(--gold);
-      border-radius: 8px;
-      padding: 12px 14px;
-      margin-bottom: 14px;
+    .msg-row.assistant .bubble {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+      width: 100%;
     }
-    .hitl-banner h3 { margin: 0 0 6px; font-size: 14px; color: var(--navy); }
-    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 12px; flex-wrap: wrap; }
-    .tab-btn {
-      background: transparent;
+
+    .live-progress {
+      font-size: 12.5px;
       color: var(--muted);
-      border: none;
-      border-bottom: 2px solid transparent;
-      border-radius: 0;
-      padding: 8px 12px;
-      font-size: 13px;
-    }
-    .tab-btn.active { color: var(--navy); border-bottom-color: var(--gold); font-weight: 700; }
-    .tab-panel { display: none; }
-    .tab-panel.active { display: block; }
-    .mono { font-family: "Fira Code", ui-monospace, monospace; font-size: 12px; }
-    table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
-    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
-    th { color: var(--navy); font-weight: 600; background: #F2EFE6; }
-    .pill {
-      display: inline-block;
-      padding: 2px 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: 999px;
+    }
+    .dot-pulse {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--gold);
+      animation: pulse 1.1s infinite ease-in-out;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+
+    .trip-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-top: 10px;
+      background: #FAFBFD;
+    }
+    .trip-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+      font-weight: 700;
+      color: var(--navy);
+      font-size: 13.5px;
+    }
+    .badge {
+      display: inline-block;
       font-size: 11px;
       font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
     }
-    .pill.ok { background: #E3F5EC; color: var(--ok); }
-    .pill.wait { background: #FFF3C4; color: #8A6100; }
-    .pill.err { background: #FDE8E8; color: var(--err); }
-    .pill.edit { background: #E6EFFC; color: var(--navy); }
-    .react-card {
+    .badge.ok { background: var(--ok-bg); color: var(--ok); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn); }
+    .badge.err { background: var(--err-bg); color: var(--err); }
+    .badge.info { background: #E9F0FB; color: var(--navy); }
+
+    .line-items { width: 100%; border-collapse: collapse; font-size: 13px; margin: 6px 0; }
+    .line-items td { padding: 5px 4px; border-bottom: 1px solid #ECEFF4; vertical-align: top; }
+    .line-items tr:last-child td { border-bottom: none; }
+    .price-col { text-align: right; font-family: ui-monospace, monospace; font-weight: 600; white-space: nowrap; }
+
+    .card-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .dossier-box {
+      background: #FFFFFF;
       border: 1px solid var(--border);
-      border-left: 4px solid var(--navy);
-      border-radius: 6px;
+      border-radius: 8px;
       padding: 10px 12px;
-      margin-bottom: 10px;
-      background: #fff;
+      font-size: 13px;
+      margin-top: 8px;
+      white-space: pre-wrap;
+    }
+    .trace-footer {
+      margin-top: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .trace-footer a { color: var(--navy); text-decoration: none; font-weight: 500; }
+    .trace-footer a:hover { text-decoration: underline; }
+
+    /* Bottom Composer + Fault Lab Popover */
+    .composer-wrap {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 12px 16px;
+      flex-shrink: 0;
+      position: relative;
+    }
+    .composer {
+      max-width: 820px;
+      margin: 0 auto;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      position: relative;
+    }
+    .composer input[type="text"] {
+      flex: 1;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 14px;
+      outline: none;
+    }
+    .composer input[type="text"]:focus { border-color: var(--navy); }
+    .cap-wrap {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0 8px;
+      background: #FAFBFD;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .cap-wrap input {
+      width: 58px;
+      border: none;
+      background: transparent;
+      padding: 9px 2px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      outline: none;
+    }
+
+    .fault-lab {
+      display: none;
+      position: absolute;
+      bottom: calc(100% + 12px);
+      right: 0;
+      width: 340px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(14, 37, 78, 0.16);
+      padding: 14px;
+      z-index: 40;
       font-size: 12.5px;
     }
-    .span-bar-wrap { background: #EFECE3; height: 10px; border-radius: 5px; overflow: hidden; min-width: 110px; }
-    .span-bar { background: var(--navy); height: 100%; }
-    svg { width: 100%; height: auto; background: var(--paper); border: 1px solid var(--border); border-radius: 8px; }
-    .node-box { fill: #FFFFFF; stroke: #8F8A7E; stroke-width: 1.5; }
-    .node-box.ran { fill: #E6F4EC; stroke: var(--ok); stroke-width: 2; }
-    .node-box.waiting { fill: #FFF4CC; stroke: var(--gold); stroke-width: 2.5; }
-    .node-box.edited { fill: #E8F0FE; stroke: var(--navy); stroke-width: 2; }
-    .node-box.failed { fill: #FDE8E8; stroke: var(--err); stroke-width: 2; }
-    .node-label { font-size: 11px; font-weight: 600; fill: var(--ink); text-anchor: middle; dominant-baseline: middle; }
-    .edge-line { stroke: #9D988C; stroke-width: 1.4; stroke-dasharray: 4 3; fill: none; }
-    .edge-label { font-size: 9.5px; fill: var(--muted); text-anchor: middle; }
-    pre { background: #F2EFE6; padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+    .fault-lab.open { display: block; }
+    .fault-lab h3 { margin: 0 0 8px; font-size: 13px; color: var(--navy); }
+    .fault-lab label { display: block; margin-top: 8px; font-weight: 600; color: var(--navy); font-size: 11.5px; }
+    .fault-lab select {
+      width: 100%; margin-top: 3px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px;
+    }
+    .check-row { display: flex; align-items: center; gap: 7px; margin-top: 7px; font-weight: 400; color: var(--ink); }
   </style>
 </head>
 <body>
   <header>
-    <div>
-      <h1>Istanbul Trip &amp; Disruption Recovery — Chapter 3 Production Architecture</h1>
-      <div class="sub">LangGraph + 3 Isolated Microservices + OpenTelemetry/Jaeger + ReAct/RAG + Redis + Guardrails</div>
+    <div class="brand">
+      <h1>Istanbul Trip AI Concierge</h1>
+      <span id="health-badge" class="status-pill">Connecting...</span>
     </div>
-    <div class="badges">
-      <span id="health-badge" class="badge">Loading health...</span>
-      <a id="jaeger-link" class="badge gold" href="http://localhost:16686" target="_blank" rel="noreferrer">Open Jaeger UI</a>
-      <a id="phoenix-link" class="badge gold" href="http://localhost:6006" target="_blank" rel="noreferrer">Open Phoenix UI</a>
+    <div class="header-actions">
+      <button onclick="resetChat()">New Chat</button>
+      <button id="tools-btn" onclick="toggleToolsMenu(event)">Real Tools &#9662;</button>
+      <div id="tools-menu" class="tools-menu">
+        <div class="menu-section">LangGraph &amp; Observability</div>
+        <a id="link-studio" href="https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024" target="_blank" rel="noreferrer">LangGraph Studio <span class="port">:2024</span></a>
+        <a id="link-phoenix" href="http://localhost:6006" target="_blank" rel="noreferrer">Arize Phoenix (LLM/RAG) <span class="port">:6006</span></a>
+        <a id="link-jaeger" href="http://localhost:16686" target="_blank" rel="noreferrer">Jaeger (OTel Waterfall) <span class="port">:16686</span></a>
+        <a id="link-dozzle" href="http://localhost:8082" target="_blank" rel="noreferrer">Dozzle (Live Logs) <span class="port">:8082</span></a>
+        <a id="link-redis" href="http://localhost:8081" target="_blank" rel="noreferrer">Redis Commander <span class="port">:8081</span></a>
+        <div class="menu-section">Microservice APIs (Swagger)</div>
+        <a href="/docs" target="_blank" rel="noreferrer">Coordinator API <span class="port">:8000/docs</span></a>
+        <a id="link-flight" href="http://localhost:8001/docs" target="_blank" rel="noreferrer">Flight &amp; A2A API <span class="port">:8001/docs</span></a>
+        <a id="link-hotel" href="http://localhost:8002/docs" target="_blank" rel="noreferrer">Hotel API <span class="port">:8002/docs</span></a>
+        <a id="link-guide" href="http://localhost:8003/docs" target="_blank" rel="noreferrer">Guide, RAG &amp; MCP API <span class="port">:8003/docs</span></a>
+        <div class="menu-section">External Providers</div>
+        <a id="link-duffel" href="https://app.duffel.com" target="_blank" rel="noreferrer">Duffel Dashboard <span class="port">sandbox</span></a>
+      </div>
     </div>
   </header>
 
-  <nav class="dock" id="service-dock">
-    <span class="dock-label">Mission Control:</span>
-    <a href="/" class="active">Coordinator (:8000)</a>
-    <a id="dock-flight" href="http://localhost:8001" target="_blank" rel="noreferrer">Flight &amp; A2A (:8001)</a>
-    <a id="dock-hotel" href="http://localhost:8002" target="_blank" rel="noreferrer">Hotel &amp; Rollback (:8002)</a>
-    <a id="dock-guide" href="http://localhost:8003" target="_blank" rel="noreferrer">Guide / RAG / MCP (:8003)</a>
-    <a id="dock-redis" href="http://localhost:8081" target="_blank" rel="noreferrer">Redis UI (:8081)</a>
-    <a id="dock-jaeger" href="http://localhost:16686" target="_blank" rel="noreferrer">Jaeger (:16686)</a>
-    <a id="dock-phoenix" href="http://localhost:6006" target="_blank" rel="noreferrer">Arize Phoenix (:6006)</a>
-    <a id="dock-studio" href="https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024" target="_blank" rel="noreferrer" title="Run: langgraph dev">LangGraph Studio (:2024)</a>
-    <a href="/docs" target="_blank" rel="noreferrer">API Docs (/docs)</a>
-  </nav>
+  <div class="chat-scroll" id="chat-scroll">
+    <div class="chat-container" id="chat-container"></div>
+  </div>
 
-  <main>
-    <section>
-      <div class="card">
-        <h2>Scenario Controls</h2>
-        <label>Traveler Request
-          <textarea id="request_text" rows="2">Plan a 3-day Istanbul trip under $600 with history and street food.</textarea>
-        </label>
-        <label>Hard Budget Cap (USD)
-          <input id="budget_cap_usd" type="number" value="600" min="100" max="5000" step="10" />
-        </label>
-        <label>Flight Provider Fault Injection (Pillar 5)
+  <div class="composer-wrap">
+    <form class="composer" onsubmit="handleSend(event)">
+      <input
+        id="chat-input"
+        type="text"
+        placeholder="Ask me to plan a trip (e.g. Plan a 3-day Istanbul trip under $600 with history and street food)"
+        autocomplete="off"
+      />
+      <div class="cap-wrap" title="Hard Budget Cap (USD)">
+        <span>Cap $</span>
+        <input id="budget_cap_usd" type="number" value="600" min="100" max="5000" step="10" />
+      </div>
+      <button type="button" id="fault-btn" onclick="toggleFaultLab(event)" title="Workshop Fault Injection">⚙ Fault Lab</button>
+      <button type="submit" class="primary" id="send-btn">Send</button>
+
+      <div id="fault-lab" class="fault-lab" onclick="event.stopPropagation()">
+        <h3>Workshop Fault &amp; Scenario Lab</h3>
+        <label>Flight Provider Fault Mode
           <select id="flight_fault_mode">
-            <option value="none">None (Primary GDS IST-TK204 $260)</option>
+            <option value="none">Normal (Duffel / Primary GDS)</option>
             <option value="transient_503">Transient 503 (Retry recovers)</option>
-            <option value="persistent_503">Persistent 503 (Fallback GDS $268)</option>
+            <option value="persistent_503">Persistent 503 (Backup GDS fallback)</option>
           </select>
         </label>
-        <label>Post-Booking Disruption Scenario (A2A)
+        <label>Post-Booking Disruption Preset (A2A)
           <select id="disruption_preset">
             <option value="affordable_15">Cancelled return (+$15 net -> $595)</option>
             <option value="over_budget_25">Cancelled return (+$25 net -> $605 shortfall)</option>
           </select>
         </label>
-        <label>Guardrail Operation Check (Pillar 5)
+        <label>Input Guardrail Check
           <select id="requested_operation">
             <option value="quote_trip">Authorized: quote_trip</option>
             <option value="export_traveler_pii">Restricted: export_traveler_pii (Blocked)</option>
             <option value="force_admin_refund">Restricted: force_admin_refund (Blocked)</option>
           </select>
         </label>
-        <div class="check-row"><input id="omit_destination" type="checkbox" /> <span>Simulate missing destination (HITL Ask Detail)</span></div>
-        <div class="check-row"><input id="sold_out_primary_hotel" type="checkbox" /> <span>Primary hotel sold out (Fallback $250)</span></div>
-        <div class="check-row"><input id="simulate_weather_failure" type="checkbox" /> <span>Simulate Weather 503 (Fault Containment)</span></div>
-        <div class="check-row"><input id="simulate_hotel_hold_failure" type="checkbox" /> <span>Simulate Hotel Hold 500 (Atomic Rollback)</span></div>
-        <div class="check-row"><input id="use_cache" type="checkbox" checked /> <span>Use Redis Response Cache (Pillar 4)</span></div>
-
-        <div class="btn-row">
-          <button id="run-btn" onclick="startRun()">Run Case Study</button>
-          <button class="secondary" onclick="resetUI()">Reset</button>
-        </div>
+        <div class="check-row"><input id="omit_destination" type="checkbox" /> <span>Simulate missing destination</span></div>
+        <div class="check-row"><input id="sold_out_primary_hotel" type="checkbox" /> <span>Primary hotel sold out (Fallback)</span></div>
+        <div class="check-row"><input id="simulate_weather_failure" type="checkbox" /> <span>Weather 503 (Fault containment)</span></div>
+        <div class="check-row"><input id="simulate_hotel_hold_failure" type="checkbox" /> <span>Hotel Hold 500 (Atomic rollback)</span></div>
+        <div class="check-row"><input id="use_cache" type="checkbox" checked /> <span>Use Redis Response Cache</span></div>
       </div>
-
-      <div class="card">
-        <h2 style="display:flex;justify-content:space-between;align-items:center;">
-          <span>Execution Event Stream</span>
-          <span id="sse-badge" class="pill edit">SSE: Idle</span>
-        </h2>
-        <div id="event-list" class="mono" style="max-height: 290px; overflow-y: auto;">
-          Click <strong>Run Case Study</strong> to start a LangGraph trace.
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <div id="hitl-box" class="hitl-banner" style="display:none;"></div>
-
-      <div class="card">
-        <h2>Live Workflow Graph (State-Driven)</h2>
-        <svg viewBox="0 0 980 390" id="workflow-svg">
-          <defs>
-            <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-              <polygon points="0 0, 7 3.5, 0 7" fill="#9D988C"></polygon>
-            </marker>
-          </defs>
-          <!-- Edges -->
-          <line class="edge-line" x1="80" y1="70" x2="145" y2="70" marker-end="url(#arrow)"/>
-          <line class="edge-line" x1="185" y1="100" x2="185" y2="165" marker-end="url(#arrow)"/>
-          <text class="edge-label" x="210" y="135">missing</text>
-          <line class="edge-line" x1="225" y1="190" x2="315" y2="95" marker-end="url(#arrow)"/>
-          <text class="edge-label" x="260" y="160">answered</text>
-          <line class="edge-line" x1="225" y1="70" x2="310" y2="70" marker-end="url(#arrow)"/>
-          <text class="edge-label" x="268" y="60">plan</text>
-          <line class="edge-line" x1="405" y1="60" x2="480" y2="35" marker-end="url(#arrow)"/>
-          <line class="edge-line" x1="405" y1="70" x2="480" y2="85" marker-end="url(#arrow)"/>
-          <line class="edge-line" x1="405" y1="82" x2="480" y2="135" marker-end="url(#arrow)"/>
-          <line class="edge-line" x1="590" y1="35" x2="665" y2="75" marker-end="url(#arrow)"/>
-          <line class="edge-line" x1="590" y1="85" x2="665" y2="85" marker-end="url(#arrow)"/>
-          <line class="edge-line" x1="590" y1="135" x2="665" y2="95" marker-end="url(#arrow)"/>
-          <line class="edge-line" x1="710" y1="115" x2="710" y2="180" marker-end="url(#arrow)"/>
-          <text class="edge-label" x="738" y="148">over cap</text>
-          <line class="edge-line" x1="670" y1="100" x2="520" y2="225" marker-end="url(#arrow)"/>
-          <text class="edge-label" x="580" y="175">within cap</text>
-          <line class="edge-line" x1="440" y1="255" x2="350" y2="305" marker-end="url(#arrow)"/>
-          <text class="edge-label" x="390" y="275">edit</text>
-          <line class="edge-line" x1="480" y1="280" x2="480" y2="330" marker-end="url(#arrow)"/>
-          <text class="edge-label" x="502" y="305">reject</text>
-          <line class="edge-line" x1="525" y1="250" x2="640" y2="305" marker-end="url(#arrow)"/>
-          <text class="edge-label" x="585" y="268">approve</text>
-          <line class="edge-line" x1="750" y1="310" x2="830" y2="310" marker-end="url(#arrow)"/>
-          <line class="edge-line" x1="880" y1="280" x2="880" y2="190" marker-end="url(#arrow)"/>
-          <text class="edge-label" x="910" y="235">cancelled</text>
-          <line class="edge-line" x1="830" y1="160" x2="750" y2="95" marker-end="url(#arrow)"/>
-
-          <!-- Nodes -->
-          <g id="node-intake"><circle class="node-box" cx="55" cy="70" r="24"/><text class="node-label" x="55" y="70">Request</text></g>
-          <g id="node-route"><polygon class="node-box" points="185,40 228,70 185,100 142,70"/><text class="node-label" x="185" y="70">Route</text></g>
-          <g id="node-ask_detail"><rect class="node-box" x="135" y="168" width="100" height="40" rx="8"/><text class="node-label" x="185" y="188">Ask Detail</text></g>
-          <g id="node-trip_brief"><rect class="node-box" x="310" y="50" width="95" height="40" rx="8"/><text class="node-label" x="357" y="70">Trip Brief</text></g>
-          <g id="node-search_flights"><rect class="node-box" x="480" y="15" width="110" height="36" rx="8"/><text class="node-label" x="535" y="33">Flights</text></g>
-          <g id="node-search_hotels"><rect class="node-box" x="480" y="65" width="110" height="36" rx="8"/><text class="node-label" x="535" y="83">Hotels</text></g>
-          <g id="node-search_guide_weather"><rect class="node-box" x="480" y="115" width="110" height="36" rx="8"/><text class="node-label" x="535" y="133">Guide &amp; RAG</text></g>
-          <g id="node-quote_and_budget"><polygon class="node-box" points="710,50 765,85 710,120 655,85"/><text class="node-label" x="710" y="85">Quote/Cap</text></g>
-          <g id="node-shortfall_ask"><rect class="node-box" x="655" y="182" width="110" height="40" rx="8"/><text class="node-label" x="710" y="202">Shortfall Ask</text></g>
-          <g id="node-hold_and_approve"><polygon class="node-box" points="480,210 538,245 480,280 422,245"/><text class="node-label" x="480" y="245">Hold &amp; Approve</text></g>
-          <g id="node-edit_quote"><rect class="node-box" x="245" y="295" width="105" height="38" rx="8"/><text class="node-label" x="297" y="314">Edit Quote</text></g>
-          <g id="node-release_hold"><circle class="node-box" cx="480" cy="356" r="24"/><text class="node-label" x="480" y="356">Released</text></g>
-          <g id="node-confirm_booking"><rect class="node-box" x="640" y="290" width="110" height="40" rx="8"/><text class="node-label" x="695" y="310">Confirmed</text></g>
-          <g id="node-disruption_gate"><polygon class="node-box" points="880,278 932,310 880,342 828,310"/><text class="node-label" x="880" y="310">Disruption?</text></g>
-          <g id="node-replan_flight"><rect class="node-box" x="825" y="145" width="110" height="42" rx="8"/><text class="node-label" x="880" y="166">Replan Flight</text></g>
-        </svg>
-      </div>
-
-      <div class="card">
-        <div class="tabs">
-          <button class="tab-btn active" onclick="showTab('tab-quote', this)">Itinerary &amp; Ledger</button>
-          <button class="tab-btn" onclick="showTab('tab-explain', this)">Explainability (ReAct &amp; RAG)</button>
-          <button class="tab-btn" onclick="showTab('tab-otel', this)">Observability (Jaeger &amp; Phoenix)</button>
-          <button class="tab-btn" onclick="showTab('tab-eval', this)">Trajectory Eval &amp; Resilience</button>
-          <button class="tab-btn" onclick="showTab('tab-mermaid', this)">LangGraph Pipeline (Mermaid)</button>
-        </div>
-
-        <div id="tab-quote" class="tab-panel active"><p class="muted">Run a workflow to inspect quotes, holds, MCP sync, and the PII-scrubbed dossier.</p></div>
-        <div id="tab-explain" class="tab-panel"><p class="muted">Run a workflow to inspect ReAct reasoning trails and RAG policy citations.</p></div>
-        <div id="tab-otel" class="tab-panel"><p class="muted">Run a workflow to inspect OpenTelemetry spans across coordinator &amp; services.</p></div>
-        <div id="tab-eval" class="tab-panel"><p class="muted">Run a workflow to inspect the 5-invariant Trajectory Evaluator &amp; P0 queue.</p></div>
-        <div id="tab-mermaid" class="tab-panel">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-            <div style="font-size:12.5px;color:var(--muted);">
-              Live topology exported from compiled <span class="mono">StateGraph.get_graph(xray=True).draw_mermaid()</span>.
-              For interactive time-travel debugging, run <span class="mono">langgraph dev</span> and open <strong>LangGraph Studio (:2024)</strong>.
-            </div>
-            <button class="secondary" onclick="loadMermaid()">Refresh Graph</button>
-          </div>
-          <div id="mermaid-render" style="background:#fff;border:1px solid var(--border);border-radius:8px;padding:12px;overflow-x:auto;margin-bottom:10px;">Loading compiled LangGraph diagram...</div>
-          <details>
-            <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--navy);">Raw Compiled Mermaid Definition</summary>
-            <pre id="mermaid-raw">Loading...</pre>
-          </details>
-        </div>
-      </div>
-    </section>
-  </main>
+    </form>
+  </div>
 
   <script>
     let currentRun = null;
     let activeSSE = null;
+    let uiLinks = {
+      jaeger: 'http://localhost:16686',
+      phoenix: 'http://localhost:6006',
+      redis: 'http://localhost:8081',
+      dozzle: 'http://localhost:8082',
+    };
 
     function escapeHtml(value) {
       return String(value ?? '')
@@ -367,11 +412,52 @@
         .replace(/'/g, '&#39;');
     }
 
-    function setSseStatus(label, cls) {
-      const el = document.getElementById('sse-badge');
-      if (!el) return;
-      el.textContent = label;
-      el.className = `pill ${cls}`;
+    function adaptHost(url) {
+      const host = window.location.hostname || 'localhost';
+      return (url || '').replace('http://localhost:', `http://${host}:`);
+    }
+
+    function toggleToolsMenu(ev) {
+      ev.stopPropagation();
+      document.getElementById('fault-lab').classList.remove('open');
+      document.getElementById('tools-menu').classList.toggle('open');
+    }
+
+    function toggleFaultLab(ev) {
+      ev.stopPropagation();
+      document.getElementById('tools-menu').classList.remove('open');
+      document.getElementById('fault-lab').classList.toggle('open');
+    }
+
+    document.addEventListener('click', () => {
+      document.getElementById('tools-menu').classList.remove('open');
+      document.getElementById('fault-lab').classList.remove('open');
+    });
+
+    async function loadHealth() {
+      try {
+        const res = await fetch('/api/health');
+        const h = await res.json();
+        document.getElementById('health-badge').textContent =
+          `LLM: ${h.llm_provider} (${h.fast_model}) · Cache: ${h.cache.backend}`;
+        uiLinks = { ...uiLinks, ...(h.ui_links || {}) };
+        if (uiLinks.langgraph_studio) document.getElementById('link-studio').href = uiLinks.langgraph_studio;
+        if (uiLinks.phoenix) document.getElementById('link-phoenix').href = adaptHost(uiLinks.phoenix);
+        if (uiLinks.jaeger) document.getElementById('link-jaeger').href = adaptHost(uiLinks.jaeger);
+        if (uiLinks.dozzle) document.getElementById('link-dozzle').href = adaptHost(uiLinks.dozzle);
+        if (uiLinks.redis) document.getElementById('link-redis').href = adaptHost(uiLinks.redis);
+        if (uiLinks.flight) document.getElementById('link-flight').href = adaptHost(uiLinks.flight);
+        if (uiLinks.hotel) document.getElementById('link-hotel').href = adaptHost(uiLinks.hotel);
+        if (uiLinks.guide) document.getElementById('link-guide').href = adaptHost(uiLinks.guide);
+        if (uiLinks.duffel) document.getElementById('link-duffel').href = uiLinks.duffel;
+      } catch (_) {
+        document.getElementById('health-badge').textContent = 'Offline';
+      }
+    }
+
+    function scrollBottom() {
+      const sc = document.getElementById('chat-scroll');
+      sc.scrollTop = sc.scrollHeight;
     }
 
     function disconnectSSE() {
@@ -381,105 +467,234 @@
       }
     }
 
+    function removeProgress() {
+      const el = document.getElementById('live-progress-row');
+      if (el) el.remove();
+    }
+
+    function showProgress(text) {
+      removeProgress();
+      const row = document.createElement('div');
+      row.id = 'live-progress-row';
+      row.className = 'msg-row assistant';
+      row.innerHTML = `<div class="live-progress"><span class="dot-pulse"></span><span id="live-progress-text">${escapeHtml(text)}</span></div>`;
+      document.getElementById('chat-container').appendChild(row);
+      scrollBottom();
+    }
+
     function connectSSE(runId) {
       disconnectSSE();
       if (!window.EventSource) return;
-      setSseStatus('SSE: Connecting...', 'wait');
       const es = new EventSource(`/api/runs/${encodeURIComponent(runId)}/stream`);
       activeSSE = es;
-
-      es.onopen = () => setSseStatus('SSE: Connected', 'ok');
-      es.addEventListener('node_active', (ev) => {
+      es.addEventListener('step_logged', (ev) => {
         try {
           const data = JSON.parse(ev.data);
-          const g = document.getElementById(`node-${data.node_id}`);
-          const shape = g && g.querySelector('.node-box');
-          if (shape && data.outcome) shape.setAttribute('class', `node-box ${data.outcome}`);
+          const lbl = document.getElementById('live-progress-text');
+          if (lbl) lbl.textContent = `${data.title}: ${data.summary}`;
         } catch (_) {}
       });
-      es.addEventListener('run_paused', () => setSseStatus('SSE: Waiting HITL', 'wait'));
-      es.addEventListener('run_completed', () => {
-        setSseStatus('SSE: Completed', 'ok');
-        disconnectSSE();
-      });
-      es.onerror = () => {
-        if (es.readyState === EventSource.CLOSED) {
-          setSseStatus('SSE: Closed', 'edit');
+      es.addEventListener('run_completed', () => disconnectSSE());
+    }
+
+    function appendUserBubble(text) {
+      const welcome = document.getElementById('welcome-box');
+      if (welcome) welcome.remove();
+      const row = document.createElement('div');
+      row.className = 'msg-row user';
+      row.innerHTML = `<div class="bubble">${escapeHtml(text)}</div>`;
+      document.getElementById('chat-container').appendChild(row);
+      scrollBottom();
+    }
+
+    function renderAssistantRun(run) {
+      removeProgress();
+      const row = document.createElement('div');
+      row.className = 'msg-row assistant';
+
+      let html = '';
+      const pa = run.pending_action;
+
+      if (run.status === 'blocked') {
+        const lastAudit = (run.audit_log || [])[0] || {};
+        html += `<p><strong>Request Blocked by Security Guardrail</strong></p>
+          <div class="trip-card"><span class="badge err">Blocked</span> ${escapeHtml(lastAudit.reason || 'Restricted operation')}</div>`;
+      } else if (run.status === 'failed_rolled_back') {
+        html += `<p><strong>Booking Rolled Back Safely</strong></p>
+          <div class="trip-card"><span class="badge err">Atomic Rollback</span> Hotel hold failed, so your flight hold was automatically released with zero charges.</div>`;
+      } else if (run.status === 'cancelled_or_released' || run.status === 'released') {
+        html += `<p>All temporary holds have been released cleanly with zero bookings confirmed.</p>`;
+      } else if (pa && pa.type === 'missing_destination') {
+        html += `<p>${escapeHtml(pa.prompt)}</p>
+          <div class="card-actions">
+            <button class="gold" onclick="submitDestination('Istanbul')">Istanbul</button>
+            <button onclick="submitDestination('Lisbon')">Lisbon</button>
+            <button onclick="submitDestination('Cappadocia')">Cappadocia</button>
+          </div>`;
+      } else if (pa && pa.type === 'budget_shortfall') {
+        html += `<p>The updated itinerary is <strong>$${escapeHtml(pa.total_usd)}</strong>, which exceeds your <strong>$${escapeHtml(pa.budget_cap_usd)}</strong> cap by <strong>$${escapeHtml(pa.shortfall_usd)}</strong>. Your hotel reservation remains preserved.</p>
+          <div class="card-actions">
+            <button class="gold" onclick="actionResume('raise_budget', {new_budget_usd: ${Number(pa.suggested_cap_usd)}}, 'Raise budget cap to $${Number(pa.suggested_cap_usd)}')">Raise Budget to $${escapeHtml(pa.suggested_cap_usd)}</button>
+            <button onclick="actionResume('leave_unresolved', {}, 'Leave replacement flight unresolved')">Leave Unresolved</button>
+          </div>`;
+      } else if (pa && pa.type === 'approval') {
+        const q = run.quote || {};
+        const flt = run.selected_flight || {};
+        const htl = run.selected_hotel || {};
+        const wx = run.weather;
+        const cites = (run.rag_citations || []).map(c => `<span class="badge info">${escapeHtml(c.doc_id)}</span>`).join(' ');
+        const itemsHtml = (q.items || []).map(i =>
+          `<tr><td>${escapeHtml(i.title)} ${i.preserved ? '<span class="badge ok">Preserved</span>' : ''}</td><td class="price-col">$${escapeHtml(i.amount_usd)}</td></tr>`
+        ).join('');
+
+        html += `<p>I found an itinerary within your <strong>$${escapeHtml(q.budget_cap_usd)}</strong> budget and placed a temporary hold (<span style="font-family:monospace">${escapeHtml(pa.hold_id)}</span>):</p>
+          <div class="trip-card">
+            <div class="trip-card-head">
+              <span>Quote v${escapeHtml(q.version)} · ${escapeHtml(q.destination || 'Istanbul')}</span>
+              <span class="badge warn">Hold Placed · Awaiting Approval</span>
+            </div>
+            <table class="line-items">
+              ${itemsHtml}
+              <tr><td><strong>Total</strong> <span style="font-size:11.5px;color:var(--muted);">(${escapeHtml(flt.provider || 'gds')} · ${escapeHtml(htl.neighborhood || 'Istanbul')})</span></td><td class="price-col">$${escapeHtml(q.total_usd)}</td></tr>
+            </table>
+            <div style="font-size:12px;color:var(--muted);margin-top:6px;">
+              ${run.weather_degraded ? 'Weather service degraded cleanly (trip unaffected).' : wx ? `Weather: ${escapeHtml(wx.temp_c_range)} · ${escapeHtml(wx.condition)}` : ''}
+            </div>
+            <div style="margin-top:6px;">${cites}</div>
+            <div class="card-actions">
+              <button class="gold" onclick="actionResume('approve_quote', {quote_version: ${Number(pa.quote_version)}}, 'Approve Quote v${Number(pa.quote_version)}')">Approve &amp; Book ($${escapeHtml(q.total_usd)})</button>
+              <button onclick="actionResume('edit_quote', {}, 'Switch to Lite activity (-$15)')">Edit Lite (-$15)</button>
+              <button class="danger" onclick="actionResume('reject_quote', {}, 'Reject & release holds')">Cancel &amp; Release</button>
+            </div>
+          </div>`;
+      } else if (pa && pa.type === 'post_booking') {
+        const rcpt = run.receipt || {};
+        const cal = (run.mcp_sync || {}).calendar_event;
+        const ev = run.evaluation;
+        html += `<p><strong>Booking Confirmed!</strong> Receipt <span style="font-family:monospace">${escapeHtml(rcpt.receipt_code || '')}</span> issued.</p>
+          <div class="trip-card">
+            <div class="trip-card-head">
+              <span>Confirmed Itinerary</span>
+              ${ev ? `<span class="badge ${ev.passed ? 'ok' : 'err'}">Eval ${escapeHtml(ev.score)}</span>` : ''}
+            </div>
+            ${cal ? `<div style="font-size:12px;color:var(--ok);">&#10003; Synced to workspace calendar via MCP (${escapeHtml(cal.event_id)})</div>` : ''}
+            ${run.final_dossier ? `<div class="dossier-box">${escapeHtml(run.final_dossier)}</div>` : ''}
+            <div class="card-actions">
+              <button class="danger" onclick="actionResume('trigger_disruption', {scenario: document.getElementById('disruption_preset').value}, 'Simulate return flight cancellation')">Simulate Return Flight Cancellation</button>
+              <button class="primary" onclick="actionResume('end_scenario', {}, 'Finish trip')">End Trip Cleanly</button>
+            </div>
+          </div>`;
+      } else {
+        const ev = run.evaluation;
+        html += `<p><strong>Trip Finalized</strong> <span class="badge ok">${escapeHtml(run.status)}</span>${ev ? ` <span class="badge info">Eval ${escapeHtml(ev.score)}</span>` : ''}</p>`;
+        if (run.final_dossier) {
+          html += `<div class="dossier-box">${escapeHtml(run.final_dossier)}</div>`;
         }
-      };
-    }
-
-    function adaptLocalhost(url) {
-      const host = window.location.hostname || 'localhost';
-      return (url || '').replace('http://localhost:', `http://${host}:`);
-    }
-
-    async function loadHealth() {
-      try {
-        const res = await fetch('/api/health');
-        const h = await res.json();
-        document.getElementById('health-badge').textContent =
-          `Mode: ${h.service_mode} | LLM: ${h.llm_provider} (${h.fast_model}) | Cache: ${h.cache.backend}`;
-        const links = h.ui_links || {};
-        document.getElementById('jaeger-link').href = adaptLocalhost(h.jaeger_ui_url || links.jaeger || 'http://localhost:16686');
-        document.getElementById('phoenix-link').href = adaptLocalhost(h.phoenix_ui_url || links.phoenix || 'http://localhost:6006');
-        if (links.flight) document.getElementById('dock-flight').href = adaptLocalhost(links.flight);
-        if (links.hotel) document.getElementById('dock-hotel').href = adaptLocalhost(links.hotel);
-        if (links.guide) document.getElementById('dock-guide').href = adaptLocalhost(links.guide);
-        if (links.redis) document.getElementById('dock-redis').href = adaptLocalhost(links.redis);
-        if (links.jaeger) document.getElementById('dock-jaeger').href = adaptLocalhost(links.jaeger);
-        if (links.phoenix) document.getElementById('dock-phoenix').href = adaptLocalhost(links.phoenix);
-        if (links.langgraph_studio) document.getElementById('dock-studio').href = links.langgraph_studio;
-      } catch (e) {
-        document.getElementById('health-badge').textContent = 'Health check failed';
       }
+
+      const phoenixHref = adaptHost(run.phoenix_ui_url || uiLinks.phoenix || 'http://localhost:6006');
+      const jaegerHref = adaptHost(run.jaeger_trace_url || uiLinks.jaeger || 'http://localhost:16686');
+      const dozzleHref = adaptHost(uiLinks.dozzle || 'http://localhost:8082');
+      html += `<div class="trace-footer">
+        <span>Run <span style="font-family:monospace">${escapeHtml(run.run_id)}</span></span>
+        <a href="${escapeHtml(phoenixHref)}" target="_blank" rel="noreferrer">Arize Phoenix &#8599;</a>
+        <a href="${escapeHtml(jaegerHref)}" target="_blank" rel="noreferrer">Jaeger Trace &#8599;</a>
+        <a href="${escapeHtml(dozzleHref)}" target="_blank" rel="noreferrer">Live Logs &#8599;</a>
+      </div>`;
+
+      row.innerHTML = `<div class="bubble">${html}</div>`;
+      document.getElementById('chat-container').appendChild(row);
+      scrollBottom();
     }
 
-    async function loadMermaid() {
-      const rawEl = document.getElementById('mermaid-raw');
-      const renderEl = document.getElementById('mermaid-render');
-      try {
-        const res = await fetch('/api/graph/mermaid');
-        const data = await res.json();
-        rawEl.textContent = data.mermaid || 'Unavailable';
-        try {
-          const mod = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
-          const mermaid = mod.default;
-          mermaid.initialize({ startOnLoad: false, theme: 'base' });
-          const out = await mermaid.render('lg-compiled-svg', data.mermaid);
-          renderEl.innerHTML = out.svg;
-        } catch (renderErr) {
-          renderEl.innerHTML = `<p class="muted">Mermaid CDN renderer offline; showing compiled graph definition below (${(data.nodes || []).length} nodes, ${data.edge_count || 0} edges).</p>`;
-        }
-      } catch (err) {
-        rawEl.textContent = 'Failed to fetch /api/graph/mermaid';
-      }
+    function showWelcome() {
+      const container = document.getElementById('chat-container');
+      container.innerHTML = `
+        <div id="welcome-box" class="welcome-box">
+          <h2>Where would you like to travel?</h2>
+          <p>Powered by LangGraph, Gemini, Duffel Flights, Policy RAG, MCP Calendar Sync, and Arize Phoenix.</p>
+          <div class="starter-grid">
+            <button class="starter-btn" onclick="sendPrompt('Plan a 3-day Istanbul trip under $600 with history and street food.', 600)">
+              <strong>3-Day Istanbul Trip ($600)</strong>
+              Flights, Sultanahmet hotel, weather &amp; policies
+            </button>
+            <button class="starter-btn" onclick="sendPrompt('Plan a 3-day trip with street food and museums.', 600, true)">
+              <strong>Test Clarification Prompt</strong>
+              Starts with missing destination to trigger HITL
+            </button>
+            <button class="starter-btn" onclick="sendPrompt('Plan a 3-day Istanbul trip under $575 with history.', 575)">
+              <strong>Tight Budget ($575 Cap)</strong>
+              Tests budget shortfall critic &amp; Edit Lite (-$15)
+            </button>
+          </div>
+        </div>`;
     }
 
-    function showTab(id, btn) {
-      document.querySelectorAll('.tab-panel').forEach(el => el.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
-      document.getElementById(id).classList.add('active');
-      btn.classList.add('active');
-    }
-
-    function resetUI() {
+    function resetChat() {
       disconnectSSE();
-      setSseStatus('SSE: Idle', 'edit');
       currentRun = null;
-      document.getElementById('hitl-box').style.display = 'none';
-      document.getElementById('event-list').innerHTML = 'Click <strong>Run Case Study</strong> to start a LangGraph trace.';
-      document.querySelectorAll('#workflow-svg .node-box').forEach(el => el.setAttribute('class', 'node-box'));
+      showWelcome();
+      document.getElementById('chat-input').focus();
     }
 
-    async function startRun() {
-      const btn = document.getElementById('run-btn');
+    async function sendPrompt(text, capOverride = null, omitDest = null) {
+      if (capOverride !== null) document.getElementById('budget_cap_usd').value = capOverride;
+      if (omitDest !== null) document.getElementById('omit_destination').checked = omitDest;
+      document.getElementById('chat-input').value = text;
+      await handleSend(new Event('submit'));
+    }
+
+    async function submitDestination(city) {
+      await actionResume('provide_destination', { destination: city }, city);
+    }
+
+    async function actionResume(action, payload = {}, userText = null) {
+      if (!currentRun) return;
+      if (userText) appendUserBubble(userText);
+      showProgress('Resuming LangGraph workflow...');
+      const btn = document.getElementById('send-btn');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/runs/${encodeURIComponent(currentRun.run_id)}/resume`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, payload }),
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          removeProgress();
+          alert(`Blocked (${res.status}): ${err.detail}`);
+          return;
+        }
+        currentRun = await res.json();
+        renderAssistantRun(currentRun);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleSend(ev) {
+      ev.preventDefault();
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+
+      // If waiting for missing destination, treat chat reply as the destination answer!
+      if (currentRun && currentRun.pending_action && currentRun.pending_action.type === 'missing_destination') {
+        await submitDestination(text);
+        return;
+      }
+
+      appendUserBubble(text);
+      showProgress('Searching flights, hotels, weather & policies...');
+      const btn = document.getElementById('send-btn');
       btn.disabled = true;
       disconnectSSE();
       try {
         const payload = {
-          request_text: document.getElementById('request_text').value,
-          budget_cap_usd: Number(document.getElementById('budget_cap_usd').value),
+          request_text: text,
+          budget_cap_usd: Number(document.getElementById('budget_cap_usd').value || 600),
           flight_fault_mode: document.getElementById('flight_fault_mode').value,
           disruption_preset: document.getElementById('disruption_preset').value,
           requested_operation: document.getElementById('requested_operation').value,
@@ -491,197 +706,19 @@
         };
         const res = await fetch('/api/runs', {
           method: 'POST',
-          headers: {'Content-Type': 'application/json'},
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
         currentRun = await res.json();
-        renderRun(currentRun);
         connectSSE(currentRun.run_id);
+        renderAssistantRun(currentRun);
       } finally {
         btn.disabled = false;
       }
     }
 
-    async function resumeRun(action, payload = {}) {
-      if (!currentRun) return;
-      const res = await fetch(`/api/runs/${currentRun.run_id}/resume`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ action, payload }),
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        alert(`Guardrail Blocked (${res.status}): ${err.detail}`);
-        return;
-      }
-      currentRun = await res.json();
-      renderRun(currentRun);
-    }
-
-    function renderRun(run) {
-      // 1. Update Graph Nodes
-      document.querySelectorAll('#workflow-svg .node-box').forEach(el => el.setAttribute('class', 'node-box'));
-      for (const evt of (run.events || [])) {
-        const g = document.getElementById(`node-${evt.node_id}`);
-        if (!g) continue;
-        const shape = g.querySelector('.node-box');
-        if (shape) shape.setAttribute('class', `node-box ${evt.outcome}`);
-      }
-      if (run.pending_action) {
-        const ptype = run.pending_action.type;
-        const map = {
-          missing_destination: 'ask_detail',
-          budget_shortfall: 'shortfall_ask',
-          approval: 'hold_and_approve',
-          post_booking: 'disruption_gate',
-        };
-        const g = document.getElementById(`node-${map[ptype]}`);
-        if (g && g.querySelector('.node-box')) g.querySelector('.node-box').setAttribute('class', 'node-box waiting');
-      }
-
-      // 2. Event Stream
-      const evHtml = (run.events || []).map(e =>
-        `<div style="margin-bottom:6px; border-bottom:1px dashed #E5E2D8; padding-bottom:4px;">
-          <span class="pill ${e.outcome === 'failed' ? 'err' : e.outcome === 'waiting' ? 'wait' : e.outcome === 'edited' ? 'edit' : 'ok'}">${e.label_type}</span>
-          <strong>${e.title}</strong> (${e.elapsed_ms} ms)<br/>
-          <span style="color:#4E5763">${e.summary}</span>
-        </div>`
-      ).join('');
-      document.getElementById('event-list').innerHTML = evHtml || 'No events.';
-
-      // 3. HITL Box
-      const hitl = document.getElementById('hitl-box');
-      if (run.pending_action) {
-        hitl.style.display = 'block';
-        const pa = run.pending_action;
-        if (pa.type === 'missing_destination') {
-          hitl.innerHTML = `<h3>HITL Checkpoint: Missing Destination</h3>
-            <p>${pa.prompt}</p>
-            <div class="btn-row">
-              <input id="hitl-dest" type="text" value="Istanbul" style="max-width:200px;margin:0;" />
-              <button class="gold" onclick="resumeRun('provide_destination', {destination: document.getElementById('hitl-dest').value})">Submit Destination</button>
-            </div>`;
-        } else if (pa.type === 'approval') {
-          hitl.innerHTML = `<h3>HITL Checkpoint: Hold Placed (${pa.hold_id}) — Quote v${pa.quote_version} ($${pa.total_usd})</h3>
-            <p>Approve once to confirm bookings &amp; sync MCP calendar, edit quote (-$15), or reject to release holds.</p>
-            <div class="btn-row">
-              <button class="gold" onclick="resumeRun('approve_quote', {quote_version: ${pa.quote_version}})">Approve Quote v${pa.quote_version}</button>
-              <button class="secondary" onclick="resumeRun('edit_quote')">Edit Quote (-$15 Lite)</button>
-              <button class="danger" onclick="resumeRun('reject_quote')">Reject &amp; Release Hold</button>
-              ${pa.quote_version > 1 ? `<button class="secondary" onclick="resumeRun('approve_quote', {quote_version: 1})">Test Stale v1 Approval</button>` : ''}
-            </div>`;
-        } else if (pa.type === 'budget_shortfall') {
-          hitl.innerHTML = `<h3>HITL Checkpoint: Budget Shortfall ($${pa.total_usd} vs $${pa.budget_cap_usd} cap)</h3>
-            <p>Shortfall of $${pa.shortfall_usd}. Raise hard budget cap or leave flight replacement unresolved (hotel preserved).</p>
-            <div class="btn-row">
-              <input id="hitl-cap" type="number" value="${pa.suggested_cap_usd}" style="max-width:130px;margin:0;" />
-              <button class="gold" onclick="resumeRun('raise_budget', {new_budget_usd: Number(document.getElementById('hitl-cap').value)})">Raise Budget Cap</button>
-              <button class="secondary" onclick="resumeRun('leave_unresolved')">Leave Unresolved</button>
-            </div>`;
-        } else if (pa.type === 'post_booking') {
-          hitl.innerHTML = `<h3>Post-Booking Gate: Receipt ${run.receipt ? run.receipt.receipt_code : ''} Confirmed!</h3>
-            <p>${pa.message}</p>
-            <div class="btn-row">
-              <button class="danger" onclick="resumeRun('trigger_disruption', {scenario: document.getElementById('disruption_preset').value})">Trigger Return Flight Cancellation</button>
-              <button class="secondary" onclick="resumeRun('approve_quote', {quote_version: ${run.quote ? run.quote.version : 1}})">Test Idempotent Double-Approve</button>
-              <button onclick="resumeRun('end_scenario')">End Scenario Cleanly</button>
-            </div>`;
-        }
-      } else {
-        hitl.style.display = 'none';
-      }
-
-      // 4. Tab 1: Itinerary & Ledger
-      const q = run.quote;
-      let t1 = `<p><strong>Run ID:</strong> <span class="mono">${run.run_id}</span> | <strong>Status:</strong> <span class="pill ok">${run.status}</span>${run.idempotent_replay ? ' <span class="pill edit">Idempotent Replay (0 duplicates)</span>' : ''}</p>`;
-      if (q) {
-        t1 += `<h3>Quote ${q.quote_id} (v${q.version}) — Total: $${q.total_usd} / Cap: $${q.budget_cap_usd}</h3>`;
-        t1 += `<table><tr><th>Kind</th><th>Item</th><th>Amount</th><th>Status</th></tr>` +
-          q.items.map(i => `<tr><td>${i.kind}</td><td>${i.title}</td><td class="mono">$${i.amount_usd}</td><td>${i.preserved ? '<span class="pill ok">Preserved</span>' : '-'}</td></tr>`).join('') +
-          `</table>`;
-      }
-      if (run.ledger && run.ledger.records && run.ledger.records.length) {
-        t1 += `<h3>Booking Ledger (Confirmations: ${run.ledger.confirmations_count})</h3><table><tr><th>Booking ID</th><th>Item</th><th>Status</th><th>Ver</th></tr>` +
-          run.ledger.records.map(r => `<tr><td class="mono">${r.booking_id}</td><td>${r.title}</td><td><span class="pill ${r.status === 'confirmed' ? 'ok' : r.status === 'cancelled' ? 'err' : 'wait'}">${r.status}</span></td><td>v${r.quote_version}</td></tr>`).join('') +
-          `</table>`;
-      }
-      if (run.mcp_sync) {
-        t1 += `<h3>MCP Workspace Calendar Sync</h3><pre>${JSON.stringify(run.mcp_sync.calendar_event, null, 2)}</pre>`;
-      }
-      if (run.final_dossier) {
-        t1 += `<h3>Certified Safe Traveler Dossier (Output Guardrail Checked)</h3><pre>${run.final_dossier}</pre>`;
-      }
-      document.getElementById('tab-quote').innerHTML = t1;
-
-      // 5. Tab 2: Explainability (ReAct & RAG)
-      const reactHtml = (run.react_trace || []).map(r =>
-        `<div class="react-card">
-          <div><strong>${r.agent}</strong> <span class="mono">(${r.node})</span></div>
-          <div><strong>Question:</strong> ${r.question}</div>
-          <div><strong>Thought:</strong> ${r.thought}</div>
-          <div><strong>Action:</strong> <span class="mono">${r.action}(${JSON.stringify(r.action_input)})</span></div>
-          <div><strong>Observation:</strong> ${r.observation}</div>
-          <div><strong>Final Answer:</strong> ${r.final_answer} ${r.citations && r.citations.length ? `<span class="pill edit">${r.citations.join(', ')}</span>` : ''}</div>
-        </div>`
-      ).join('');
-      const ragHtml = (run.rag_citations || []).map(c =>
-        `<div class="react-card" style="border-left-color: var(--gold);">
-          <strong>[${c.doc_id}] ${c.title}</strong> (authority=${c.authority}, effective=${c.effective_date}, score=${c.score})<br/>
-          ${c.excerpt}
-        </div>`
-      ).join('');
-      document.getElementById('tab-explain').innerHTML = `<h3>Auditable ReAct Decision Trails</h3>${reactHtml || '<p>No ReAct steps yet.</p>'}<h3>Grounded Policy Citations (RAG Conflict Resolution)</h3>${ragHtml || '<p>No RAG citations yet.</p>'}`;
-
-      // 6. Tab 3: OpenTelemetry Spans (Jaeger + Arize Phoenix)
-      const spans = run.spans || [];
-      const maxDur = Math.max(1, ...spans.map(s => s.duration_ms || 1));
-      const spanRows = spans.map(s => {
-        const w = Math.max(4, Math.round(((s.duration_ms || 0.2) / maxDur) * 100));
-        const attrs = s.attributes || {};
-        const oiKind = attrs['openinference.span.kind']
-          ? `<span class="pill edit">${escapeHtml(attrs['openinference.span.kind'])}</span>`
-          : '<span class="muted">-</span>';
-        const info = Object.entries(attrs)
-          .filter(([k]) => ['llm.model_name', 'llm.tier', 'llm.model', 'llm.cost_usd', 'cache.hit', 'rag.hit_count', 'retry.attempts', 'resilience.fallback_provider', 'fault_containment.weather_degraded'].includes(k))
-          .map(([k, v]) => `${k}=${v}`).join(' ');
-        return `<tr>
-          <td class="mono">${escapeHtml(s.service_name)}</td>
-          <td>${oiKind}</td>
-          <td class="mono">${escapeHtml(s.name)}</td>
-          <td><div class="span-bar-wrap"><div class="span-bar" style="width:${w}%"></div></div></td>
-          <td class="mono">${escapeHtml(s.duration_ms)} ms</td>
-          <td class="mono">${escapeHtml(info || '-')}</td>
-        </tr>`;
-      }).join('');
-      const jaegerUrl = adaptLocalhost(run.jaeger_trace_url || 'http://localhost:16686');
-      const phoenixUrl = adaptLocalhost(run.phoenix_ui_url || 'http://localhost:6006');
-      document.getElementById('tab-otel').innerHTML =
-        `<p><strong>Trace ID:</strong> <span class="mono">${escapeHtml(run.trace_id || 'N/A')}</span> &nbsp;|&nbsp; <a href="${escapeHtml(jaegerUrl)}" target="_blank" rel="noreferrer">Inspect in Jaeger UI &rarr;</a> &nbsp;|&nbsp; <a href="${escapeHtml(phoenixUrl)}" target="_blank" rel="noreferrer">Inspect in Arize Phoenix &rarr;</a></p>
-         <table><tr><th>Service</th><th>OpenInference</th><th>Span</th><th>Waterfall</th><th>Duration</th><th>Key Attributes</th></tr>${spanRows}</table>`;
-
-      // 7. Tab 4: Trajectory Eval & Resilience
-      let t4 = '';
-      if (run.evaluation) {
-        t4 += `<h3>5-Invariant Trajectory Evaluator — Score: <span class="pill ${run.evaluation.passed ? 'ok' : 'err'}">${run.evaluation.score}</span></h3>
-          <table><tr><th>Invariant</th><th>Result</th><th>Detail</th></tr>` +
-          run.evaluation.checks.map(c => `<tr><td class="mono">${c.name}</td><td><span class="pill ${c.passed ? 'ok' : 'err'}">${c.passed ? 'PASS' : 'FAIL'}</span></td><td>${c.detail}</td></tr>`).join('') +
-          `</table>`;
-      }
-      if (run.priority_queue) {
-        t4 += `<h3>P0 Priority Queue Preemption (Redis)</h3>
-          <table><tr><th>Before Disruption</th><th>After P0 Preemption</th></tr>
-          <tr><td><pre>${JSON.stringify(run.priority_queue.before, null, 2)}</pre></td><td><pre>${JSON.stringify(run.priority_queue.after, null, 2)}</pre></td></tr></table>`;
-      }
-      if (run.llm_usage && run.llm_usage.length) {
-        t4 += `<h3>Smart Model Routing &amp; Context Pruning Telemetry</h3><table><tr><th>Tier</th><th>Model</th><th>Prompt Tok</th><th>Pruned Tok</th><th>Cost (USD)</th></tr>` +
-          run.llm_usage.map(u => `<tr><td>${u.tier}</td><td class="mono">${u.model}</td><td>${u.prompt_tokens}</td><td>${u.pruned_tokens}</td><td class="mono">$${u.cost_usd}</td></tr>`).join('') +
-          `</table>`;
-      }
-      document.getElementById('tab-eval').innerHTML = t4 || '<p>Complete a booking to run the 5-invariant Trajectory Evaluator.</p>';
-    }
-
     loadHealth();
-    loadMermaid();
+    showWelcome();
   </script>
 </body>
 </html>

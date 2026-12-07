@@ -18,7 +18,7 @@ This folder is a standalone microservice running on port `8003` that gives the t
 
 | File | Plain-English Purpose |
 |---|---|
-| [`main.py`](main.py) | **FastAPI Server & RAG/MCP Playground UI:** Implements `/weather`, `/fx`, `/rag/search`, `/mcp` (`tools/list`, `tools/call`), `GET /inspector` (JSON state), and `GET /` (interactive HTML RAG tester & MCP explorer). |
+| [`main.py`](main.py) | **FastAPI Server:** Implements `/weather`, `/fx`, `/rag/search`, `/mcp` (`tools/list`, `tools/call`), `GET /inspector` (JSON state), and redirects `GET /` to Swagger `/docs`, while logging RAG/MCP activity for Dozzle. |
 | [`rag.py`](rag.py) | **Pure-Python TF-IDF Policy Retriever:** Reads `data/policies/*.md` (skipping `README.md`), parses metadata (`doc_id`, `authority`, `effective_date`), scores queries, and ranks newer authoritative policies above outdated ones. |
 | [`Dockerfile`](Dockerfile) | **Container Blueprint:** Builds the isolated non-root `guide-weather-service` container exposing port `8003` and copying `data/policies/`. |
 | [`__init__.py`](__init__.py) | Marks `services.guide_weather_service` as a Python package. |
@@ -33,9 +33,9 @@ This folder is a standalone microservice running on port `8003` that gives the t
 ---
 
 ## 5. Try It Yourself
-- **With Docker Compose:** Open **http://localhost:8003** to test RAG queries (like *"Anatolia Sky carry-on baggage"*) and inspect MCP tools & saved calendar events live.
+- **Swagger API & Official MCP Inspector:** Open **http://localhost:8003/docs** to test `/rag/search` and `/mcp`, inspect `RETRIEVER` spans in **Arize Phoenix (`:6006`)**, or run `npx @modelcontextprotocol/inspector` against `http://localhost:8003/mcp`.
 - **Standalone without Docker:**
   ```bash
   uvicorn services.guide_weather_service.main:app --reload --port 8003
   ```
-  Then visit **http://localhost:8003** or **http://localhost:8003/docs**.
+  Then visit **http://localhost:8003/docs**.

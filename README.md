@@ -42,7 +42,7 @@ flowchart LR
 ### The 5 Production Pillars (Chapter 3)
 1. **Observability:** End-to-end **OpenTelemetry** distributed tracing across 4 Python services into **Jaeger UI** (`:16686`) and **Arize Phoenix** (`:6006`, OpenInference), plus a 5-invariant **Trajectory Evaluator**.
 2. **Explainability:** Auditable **ReAct** (`Question -> Thought -> Action -> Observation -> Final Answer`) decision trails + real local **TF-IDF RAG** over [`data/policies/*.md`](data/policies/POL-BAG-2026.md) with authority/date conflict resolution.
-3. **Isolation:** 8-container **Docker Compose** architecture separating the orchestration "Brain" (`coordinator`) from isolated "Hands" (`flight-service` + A2A, `hotel-service`, `guide-weather-service` + RAG + MCP), plus `redis`, `redis-ui`, `jaeger`, and `phoenix`. Every microservice also exposes its own live Inspector UI (`:8001`, `:8002`, `:8003`). Also runs locally without Docker via `SERVICE_MODE=local`.
+3. **Isolation:** 9-container **Docker Compose** architecture separating the orchestration "Brain" (`coordinator`) from isolated "Hands" (`flight-service` + A2A, `hotel-service`, `guide-weather-service` + RAG + MCP), plus `redis`, `redis-ui`, `dozzle`, `jaeger`, and `phoenix`. Each service exposes interactive OpenAPI **Swagger `/docs`**. Also runs locally without Docker via `SERVICE_MODE=local`.
 4. **Scalability:** Async FastAPI + **LangGraph** parallel fan-out + persistent SQLite checkpointing (`AsyncSqliteSaver`) + **Redis** caching & P0 preemption queue + **Context Pruning** + **Smart Model Routing** (Fast tier vs Reasoning tier).
 5. **Fault Tolerance & Guardrails:** Strict Pydantic v2 contracts ("Contracts Before Prompts"), bounded retries, Backup GDS fallback (`IST-TK206-FB`), Weather Fault Containment Barrier, atomic hold with compensating rollback, idempotent confirmations, stale quote-version protection, PII scrubbing, and HITL interrupts.
 
@@ -52,12 +52,12 @@ flowchart LR
 
 ### Step 0: Prerequisites (Choose One Path)
 
-You only need **Path A** (Docker Desktop — easiest, includes Jaeger, Arize Phoenix, Redis UI & per-service UIs) **OR** **Path B** (Python — no Docker required).
+You only need **Path A** (Docker Desktop — easiest, includes Jaeger, Arize Phoenix, Dozzle & Redis UI) **OR** **Path B** (Python — no Docker required).
 
 | Tool | Required For | Check If Installed | Download Link |
 | --- | --- | --- | --- |
 | **Git** *(optional)* | Downloading the code | `git --version` | https://git-scm.com/downloads |
-| **Docker Desktop** | **Path A** (Full 8-container stack) | `docker --version` | https://www.docker.com/products/docker-desktop/ |
+| **Docker Desktop** | **Path A** (Full 9-container stack) | `docker --version` | https://www.docker.com/products/docker-desktop/ |
 | **Python 3.11+** | **Path B** (Local Python only) | `python3 --version` *(macOS/Linux)* or `python --version` *(Windows)* | https://www.python.org/downloads/ |
 
 ---
@@ -95,32 +95,33 @@ Copy-Item .env.example .env
 
 ### Step 3: Run the Project (Pick Path A or Path B)
 
-#### Path A — Full 8-Container Stack with Docker Compose (Recommended)
+#### Path A — Full 9-Container Stack with Docker Compose (Recommended)
 
-This starts all 4 Python services (each with its own live Web UI) plus **Redis + Redis UI**, **Jaeger UI**, and **Arize Phoenix AI Trace UI**.
+This starts the **Travel AI Chatbot**, the 3 isolated microservice APIs (with Swagger `/docs`), plus **LangGraph Studio**, **Arize Phoenix**, **Jaeger**, **Dozzle Live Logs**, and **Redis Commander**.
 
 1. Make sure **Docker Desktop** is open and running.
 2. Start everything:
    ```bash
    docker compose up -d --build
    ```
-   *(The first build takes ~2–4 minutes while downloading Python, Redis, Jaeger, and Phoenix images. Subsequent starts take a few seconds.)*
-3. Check that all 8 containers are running:
+   *(The first build takes ~2–4 minutes while downloading Python, Redis, Jaeger, Dozzle, and Phoenix images. Subsequent starts take a few seconds.)*
+3. Check that all 9 containers are running:
    ```bash
    docker compose ps
    ```
-4. Open the **Mission Control** UIs in your browser:
+4. Open the **Real-World Tools & UIs** in your browser:
 
-| Service / UI | URL | What You Can Inspect |
+| Tool / UI | URL | What You Inspect & Control |
 |---|---|---|
-| **Coordinator Dashboard ("Brain")** | http://localhost:8000 | Scenario controls, live SSE workflow graph, HITL approval, ReAct/RAG/Eval tabs, compiled LangGraph Mermaid view |
-| **Flight & A2A Inspector** | http://localhost:8001 | Container-local holds, 503 fault counter, idempotent ops, A2A Agent Card (`/.well-known/agent.json`) & quote tester |
-| **Hotel & Rollback Inspector** | http://localhost:8002 | Room inventory, held/confirmed/rolled-back holds, simulated 500 atomic rollback monitor |
-| **Guide, Policy RAG & MCP Explorer** | http://localhost:8003 | Interactive TF-IDF Policy RAG playground, MCP `tools/list`, live persisted calendar events |
-| **Redis Commander UI** | http://localhost:8081 | Live `cache:*` keys with TTL countdowns and `queue:p0` preemption entries |
-| **Jaeger Trace UI** | http://localhost:16686 | Cross-container HTTP waterfall via W3C `traceparent` |
-| **Arize Phoenix AI Trace UI** | http://localhost:6006 | OpenInference LLM routing (`fast` vs `reasoning`), RAG retrieved documents, tool calls |
-| **LangGraph Studio *(optional)*** | http://127.0.0.1:2024 | Interactive graph debugger & checkpoint time-travel (`pip install -e ".[studio]" && langgraph dev`) |
+| **Travel AI Chatbot ("Brain")** | http://localhost:8000 | Clean chat interface with inline Quote/Hold cards, HITL approvals, disruption simulation & **⚙ Fault Lab** |
+| **LangGraph Studio *(optional)*** | http://127.0.0.1:2024 | Real LangGraph visual graph, state inspector & checkpoint time-travel (`pip install -e ".[studio]" && langgraph dev`) |
+| **Arize Phoenix (LLM/RAG Traces)** | http://localhost:6006 | OpenInference prompts/outputs, `gemini-3.5-flash-lite` vs `flash` routing, RAG documents, tool calls |
+| **Jaeger (Distributed Waterfall)** | http://localhost:16686 | Cross-container HTTP waterfall via W3C `traceparent` |
+| **Dozzle (Live Container Logs)** | http://localhost:8082 | Real-time streaming logs across all containers (holds, Duffel PNRs, rollbacks, A2A, MCP) |
+| **Redis Commander** | http://localhost:8081 | Live `cache:*` keys with TTL countdowns and `queue:p0` preemption entries |
+| **Swagger API Docs (Microservices)** | http://localhost:8001/docs · :8002/docs · :8003/docs | Standard OpenAPI / Swagger UI for Flight, Hotel, and Guide/RAG/MCP (`/inspector` JSON available there too) |
+| **MCP Inspector *(optional)*** | `npx @modelcontextprotocol/inspector` | Official MCP client debugger against `http://localhost:8003/mcp` |
+| **Duffel Dashboard *(optional)*** | https://app.duffel.com | View real sandbox flight orders, holds, and cancellations created with `DUFFEL_API_KEY` |
 
 5. When you are done, stop and clean up containers:
    ```bash
@@ -158,7 +159,7 @@ Then open http://localhost:8000 in your browser!
 # Run the beginner terminal walkthrough
 python scripts/demo_cli.py --scenario disruption-25
 
-# Run all 24 automated tests
+# Run all 26 automated tests
 pytest -v tests/
 ```
 
@@ -168,17 +169,12 @@ pytest -v tests/
 
 Once http://localhost:8000 is open:
 
-1. Leave the default request (`Plan a 3-day Istanbul trip under $600 with history and street food.`) and click **Run Case Study**.
-2. Notice the graph pauses at **Hold & Approve** (`$580 <= $600` cap, `$20` margin).
-3. Click **Approve Quote v1** -> a receipt (`RCPT-...`) is issued and synced via MCP to `data/calendar_events.json`.
-4. Click **Trigger Return Flight Cancellation** -> watch `Replan Flight` preserve hotel `HTL-SULTAN-01`, preempt the `P0` queue, and rebook via A2A (`$595`).
-5. Click **Approve Quote v2**, then **End Scenario Cleanly**.
-6. Explore the **5 Tabs** below the graph:
-   - **Itinerary & Ledger:** Quote versions, holds, MCP calendar event, and PII-scrubbed dossier.
-   - **Explainability (ReAct & RAG):** Specialist `Question -> Thought -> Action -> Observation -> Final Answer` trails and `[POL-BAG-2026]` / `[POL-MUSEUM-2026]` citations.
-   - **Observability (Jaeger & Phoenix):** Span waterfall across services with `openinference.span.kind` pills, plus links to **Jaeger UI** (http://localhost:16686) and **Arize Phoenix** (http://localhost:6006).
-   - **Trajectory Eval & Resilience:** Automated `5/5` invariant scorecard and `P0` queue preemption view.
-   - **LangGraph Pipeline (Mermaid):** Live topology exported from `StateGraph.get_graph(xray=True).draw_mermaid()`, plus instructions for **LangGraph Studio** (`langgraph dev`).
+1. Click the **3-Day Istanbul Trip ($600)** starter prompt (or type your own request) and press **Send**.
+2. Notice the assistant returns an inline **Quote & Hold Card** (`$580 <= $600` cap, `$20` margin) and pauses for approval.
+3. Click **Approve & Book** -> a receipt (`RCPT-...`) is issued and synced via MCP to `data/calendar_events.json`.
+4. Click **Simulate Return Flight Cancellation** -> watch `Replan Flight` preserve hotel `HTL-SULTAN-01`, preempt the `P0` queue, and rebook via A2A (`$595`).
+5. Click **Approve & Book**, then **End Trip Cleanly**.
+6. Click **Arize Phoenix ↗**, **Jaeger Trace ↗**, or **Live Logs ↗** under any assistant message (or open **Real Tools ▾** in the header) to inspect the real LLM prompts/outputs, RAG citations, distributed waterfall, and live container logs. (Open **⚙ Fault Lab** next to the chat input to trigger `503` outages, sold-out hotels, atomic `500` rollbacks, or guardrail blocks.)
 
 ---
 
@@ -227,12 +223,12 @@ Every folder in this project has its own beginner-friendly `README.md` explainin
 | Folder | Beginner Guide | What Lives Here (Plain English) |
 | --- | --- | --- |
 | [`coordinator/`](coordinator/README.md) | [coordinator/README.md](coordinator/README.md) | **"The Brain"** — LangGraph workflow, FastAPI server, LLM router, guardrails, Redis cache, and resilience helpers. |
-| [`coordinator/static/`](coordinator/static/README.md) | [coordinator/static/README.md](coordinator/static/README.md) | Single-file Mission Control Web Dashboard (`index.html`, zero npm/build step). |
+| [`coordinator/static/`](coordinator/static/README.md) | [coordinator/static/README.md](coordinator/static/README.md) | Single-file Travel AI Chatbot UI (`index.html`, zero npm/build step). |
 | [`services/`](services/README.md) | [services/README.md](services/README.md) | **"The Hands"** — Overview of the 3 isolated microservices and `local` vs `http` modes. |
-| [`services/flight_service/`](services/flight_service/README.md) | [services/flight_service/README.md](services/flight_service/README.md) | Isolated Flight & A2A Rebooking service (`:8001`) with live Inspector UI. |
-| [`services/hotel_service/`](services/hotel_service/README.md) | [services/hotel_service/README.md](services/hotel_service/README.md) | Isolated Hotel & Atomic Rollback service (`:8002`) with live Inspector UI. |
-| [`services/guide_weather_service/`](services/guide_weather_service/README.md) | [services/guide_weather_service/README.md](services/guide_weather_service/README.md) | Isolated Weather, FX, TF-IDF Policy RAG & MCP Workspace service (`:8003`) with live Playground UI. |
-| [`shared/`](shared/README.md) | [shared/README.md](shared/README.md) | Pydantic v2 contracts (`schemas.py`), Jaeger/Phoenix OpenTelemetry plumbing (`telemetry.py`), and Inspector UI shell (`service_ui.py`). |
+| [`services/flight_service/`](services/flight_service/README.md) | [services/flight_service/README.md](services/flight_service/README.md) | Isolated Flight & A2A Rebooking service (`:8001/docs`) with optional Duffel v2 integration. |
+| [`services/hotel_service/`](services/hotel_service/README.md) | [services/hotel_service/README.md](services/hotel_service/README.md) | Isolated Hotel & Atomic Rollback service (`:8002/docs`) with optional LiteAPI v3.0 integration. |
+| [`services/guide_weather_service/`](services/guide_weather_service/README.md) | [services/guide_weather_service/README.md](services/guide_weather_service/README.md) | Isolated Weather, FX, TF-IDF Policy RAG & MCP Workspace service (`:8003/docs`). |
+| [`shared/`](shared/README.md) | [shared/README.md](shared/README.md) | Pydantic v2 contracts (`schemas.py`) and Jaeger/Phoenix OpenTelemetry plumbing (`telemetry.py`). |
 | [`data/`](data/README.md) | [data/README.md](data/README.md) | Local runtime SQLite checkpoints & MCP JSON outputs (safe to delete) plus `policies/`. |
 | [`data/policies/`](data/policies/README.md) | [data/policies/README.md](data/policies/README.md) | Grounded Markdown travel policies searched by the RAG retriever (`POL-BAG-2025` vs `POL-BAG-2026`, `POL-MUSEUM-2026`, etc.). |
 | [`scripts/`](scripts/README.md) | [scripts/README.md](scripts/README.md) | Terminal runner (`demo_cli.py`) to test all 5 scenarios without opening a browser. |

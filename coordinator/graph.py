@@ -1155,6 +1155,12 @@ async def confirm_booking_node(state: TripState) -> dict[str, Any]:
             "output_guardrail": guard_out,
         }
         evaluation = evaluate_trajectory(updated_snapshot).model_dump()
+        span.set_attribute("eval.score", evaluation["score"])
+        span.set_attribute("eval.passed", evaluation["passed"])
+        span.set_attribute(
+            "output.value",
+            f"receipt={receipt_code}, total=${quote.total_usd:.0f}, eval={evaluation['score']}",
+        )
 
         return {
             "status": "post_booking",

@@ -176,10 +176,12 @@ async def health() -> dict[str, Any]:
             "jaeger": settings.jaeger_ui_url,
             "phoenix": settings.phoenix_ui_url,
             "redis": settings.redis_ui_url,
+            "dozzle": settings.dozzle_ui_url,
             "flight": settings.flight_ui_url,
             "hotel": settings.hotel_ui_url,
             "guide": settings.guide_ui_url,
             "langgraph_studio": settings.langgraph_studio_url,
+            "duffel": "https://app.duffel.com",
         },
     }
 
@@ -222,9 +224,19 @@ async def start_run(req: RunTripRequest) -> dict[str, Any]:
         span.set_attribute("trip.run_id", run_id)
         span.set_attribute("input.value", req.request_text[:500])
         await app.state.graph.ainvoke(initial_state, config=config)
+        snapshot = await app.state.graph.aget_state(config)
+        response = _build_run_response(run_id, snapshot)
+        span.set_attribute(
+            "output.value",
+            json.dumps(
+                {
+                    "status": response["status"],
+                    "quote_total": (response.get("quote") or {}).get("total_usd"),
+                    "receipt": (response.get("receipt") or {}).get("receipt_code"),
+                }
+            ),
+        )
 
-    snapshot = await app.state.graph.aget_state(config)
-    response = _build_run_response(run_id, snapshot)
     await _emit_delta_sse(run_id, 0, response)
     return response
 
@@ -269,9 +281,19 @@ async def resume_run(run_id: str, req: ResumeTripRequest) -> dict[str, Any]:
         span.set_attribute("hitl.action", req.action)
         span.set_attribute("input.value", json.dumps(resume_payload)[:500])
         await app.state.graph.ainvoke(Command(resume=resume_payload), config=config)
+        updated_snapshot = await app.state.graph.aget_state(config)
+        response = _build_run_response(run_id, updated_snapshot)
+        span.set_attribute(
+            "output.value",
+            json.dumps(
+                {
+                    "status": response["status"],
+                    "quote_total": (response.get("quote") or {}).get("total_usd"),
+                    "receipt": (response.get("receipt") or {}).get("receipt_code"),
+                }
+            ),
+        )
 
-    updated_snapshot = await app.state.graph.aget_state(config)
-    response = _build_run_response(run_id, updated_snapshot)
     await _emit_delta_sse(run_id, prev_event_count, response)
     return response
 

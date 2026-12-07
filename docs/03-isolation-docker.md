@@ -5,12 +5,13 @@
 ## 1. Separating the "Brain" from the "Hands"
 Running tools directly inside the same process/OS as the orchestrator means a bug, memory leak, or malicious payload in one tool can crash or compromise the entire app.
 
-In this project, `docker-compose.yml` separates responsibilities into **8 isolated containers** on a private `travel-net` bridge network—and every Python service exposes its own live **Inspector Web UI at `GET /`** (plus `/inspector` JSON and `/docs` Swagger):
-- **`coordinator` (The Brain, `:8000`)** — Runs LangGraph, budget/guardrail logic, and the Mission Control Web UI. Does *not* hold flight/hotel inventory directly.
-- **`flight-service` (Hands, `:8001`)** — Owns flight search, holds, confirmations, fault injection, the **A2A** rebooking agent, and the Flight & A2A Inspector UI (`http://localhost:8001`).
-- **`hotel-service` (Hands, `:8002`)** — Owns hotel inventory, holds, simulated 500 rollback hook, and the Hotel & Rollback Inspector UI (`http://localhost:8002`).
-- **`guide-weather-service` (Hands, `:8003`)** — Owns Open-Meteo/Frankfurter adapters, RAG policy search, the **MCP** JSON-RPC workspace server, and the RAG/MCP Playground UI (`http://localhost:8003`).
+In this project, `docker-compose.yml` separates responsibilities into **9 isolated containers** on a private `travel-net` bridge network—and every Python service exposes interactive OpenAPI **Swagger UI at `/docs`** (plus `/inspector` JSON):
+- **`coordinator` (The Brain, `:8000`)** — Runs LangGraph, budget/guardrail logic, and the Travel AI Chatbot UI. Does *not* hold flight/hotel inventory directly.
+- **`flight-service` (Hands, `:8001`)** — Owns flight search (Duffel v2 or fixtures), holds, confirmations, fault injection, and the **A2A** rebooking agent (`http://localhost:8001/docs`).
+- **`hotel-service` (Hands, `:8002`)** — Owns hotel inventory (LiteAPI v3.0 or fixtures), holds, and simulated 500 rollback hook (`http://localhost:8002/docs`).
+- **`guide-weather-service` (Hands, `:8003`)** — Owns Open-Meteo/Frankfurter adapters, RAG policy search, and the **MCP** JSON-RPC workspace server (`http://localhost:8003/docs`).
 - **`redis` (`:6379`) + `redis-ui` (`:8081`)** — Shared response cache, P0 priority preemption queue, and Redis Commander browser UI (`http://localhost:8081`).
+- **`dozzle` (`:8082`)** — Live streaming container logs across all services (`http://localhost:8082`).
 - **`jaeger` (`:16686`, `:4318`)** — Distributed trace collector & HTTP waterfall UI (`http://localhost:16686`).
 - **`phoenix` (`:6006`, `:4317`)** — Arize Phoenix AI/LLM/RAG OpenInference trace UI (`http://localhost:6006`).
 

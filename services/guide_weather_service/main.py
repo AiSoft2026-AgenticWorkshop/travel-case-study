@@ -17,6 +17,7 @@ Learn more in the educational guides:
 from __future__ import annotations
 
 import json
+import logging
 import os
 from collections import deque
 from datetime import datetime, timezone
@@ -25,15 +26,17 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from services.guide_weather_service.rag import LocalPolicyRAG
 from shared.schemas import WeatherSummary
-from shared.service_ui import render_service_console
 from shared.telemetry import get_tracer, install_fastapi_tracing_middleware, setup_telemetry
 
 SERVICE_NAME = "guide-weather-service"
+if not logging.getLogger().handlers:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logger = logging.getLogger(SERVICE_NAME)
 setup_telemetry(SERVICE_NAME)
 
 app = FastAPI(title="Istanbul Guide, Weather & MCP Service", version="1.0.0")
@@ -70,6 +73,8 @@ def _record_event(kind: str, detail: str, status: str = "ok") -> None:
             "status": status,
         }
     )
+    log_fn = logger.warning if status == "err" else logger.info
+    log_fn("[guide-weather-service] %s: %s", kind, detail)
 
 
 def _read_json_list(filename: str) -> list[dict[str, Any]]:
@@ -369,148 +374,7 @@ async def inspector_state() -> dict[str, Any]:
     }
 
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-async def guide_inspector_ui() -> HTMLResponse:
-    body = """
-    <div class="kpi-grid" id="kpis"></div>
-
-    <div class="grid-2">
-      <div class="card">
-        <h2>Interactive TF-IDF Policy RAG Playground</h2>
-        <p class="muted">Test authority &amp; effective-date conflict resolution (e.g. <span class="mono">POL-BAG-2026</span> superseding <span class="mono">POL-BAG-2025</span>).</p>
-        <div class="btn-row">
-          <input id="rag-query" type="text" value="Anatolia Sky carry-on baggage cancellation" style="flex:1;min-width:220px;" />
-          <button class="gold" onclick="runRagSearch()">Search Policies</button>
-          <button class="secondary" onclick="document.getElementById('rag-query').value='Topkapi Palace Tuesday museum closed';runRagSearch()">Test Tuesday Rule</button>
-        </div>
-        <div id="rag-results" style="margin-top:10px;"><p class="muted">Click Search Policies to inspect TF-IDF + authority scores.</p></div>
-      </div>
-
-      <div class="card">
-        <h2>MCP JSON-RPC Workspace Explorer (<span class="mono">/mcp</span>)</h2>
-        <p class="muted">Inspect discovered MCP tools and live calendar/dossier records persisted by confirmed runs.</p>
-        <div class="btn-row">
-          <button onclick="callMcpList()">Invoke MCP tools/list</button>
-        </div>
-        <pre id="mcp-output">Click "Invoke MCP tools/list" to send a JSON-RPC 2.0 request.</pre>
-        <h3 style="font-size:13px;margin:12px 0 6px;color:var(--navy);">Persisted Calendar Events</h3>
-        <table>
-          <thead><tr><th>Event ID</th><th>Title</th><th>Dates</th><th>Receipt</th></tr></thead>
-          <tbody id="cal-body"><tr><td colspan="4" class="muted">No calendar events yet.</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="card">
-        <h2>Indexed Policy Corpus (<span class="mono">data/policies/*.md</span>)</h2>
-        <table>
-          <thead><tr><th>Doc ID</th><th>Title</th><th>Auth</th><th>Effective</th></tr></thead>
-          <tbody id="policies-body"></tbody>
-        </table>
-      </div>
-
-      <div class="card">
-        <h2>Recent Service Activity</h2>
-        <table>
-          <thead><tr><th>Type</th><th>Detail</th><th>Time</th></tr></thead>
-          <tbody id="events-body"><tr><td colspan="3" class="muted">Waiting for requests...</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-    """
-    script = """
-    async function runRagSearch() {
-      const q = document.getElementById('rag-query').value;
-      const res = await fetch('/rag/search', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ query: q, top_k: 3 })
-      });
-      const data = await res.json();
-      const box = document.getElementById('rag-results');
-      if (!data.citations || !data.citations.length) {
-        box.innerHTML = '<p class="muted">No matching policy documents.</p>';
-      } else {
-        box.innerHTML = data.citations.map(c => `
-          <div style="border:1px solid var(--border);border-left:4px solid var(--gold);border-radius:6px;padding:8px 10px;margin-bottom:8px;background:#fff;font-size:12.5px;">
-            <strong>[${escapeHtml(c.doc_id)}] ${escapeHtml(c.title)}</strong>
-            <span class="pill edit">authority=${escapeHtml(c.authority)}</span>
-            <span class="pill ok">effective=${escapeHtml(c.effective_date)}</span>
-            <span class="mono muted">score=${escapeHtml(c.score)}</span>
-            <div style="margin-top:4px;">${escapeHtml(c.excerpt)}</div>
-          </div>
-        `).join('');
-      }
-      await refreshInspector();
-    }
-
-    async function callMcpList() {
-      const res = await fetch('/mcp', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ jsonrpc: '2.0', id: 'ui-1', method: 'tools/list', params: {} })
-      });
-      const data = await res.json();
-      document.getElementById('mcp-output').textContent = JSON.stringify(data, null, 2);
-      await refreshInspector();
-    }
-
-    function statusPill(st) {
-      const cls = st === 'ok' ? 'ok' : st === 'err' ? 'err' : st === 'edit' ? 'edit' : 'wait';
-      return `<span class="pill ${cls}">${escapeHtml(st)}</span>`;
-    }
-
-    async function refreshInspector() {
-      try {
-        const res = await fetch('/inspector');
-        const data = await res.json();
-        document.getElementById('status-pill').textContent = 'Healthy · ' + new Date().toLocaleTimeString();
-        const c = data.counts;
-        document.getElementById('kpis').innerHTML = [
-          ['Policies Indexed', c.policies_indexed],
-          ['RAG Searches', c.rag_searches],
-          ['MCP Calls', c.mcp_calls],
-          ['Calendar Events', c.calendar_events],
-          ['Weather / FX Calls', (c.weather_calls || 0) + ' / ' + (c.fx_calls || 0)],
-        ].map(([k, v]) => `<div class="kpi"><div class="kpi-label">${escapeHtml(k)}</div><div class="kpi-val">${escapeHtml(v)}</div></div>`).join('');
-
-        document.getElementById('cal-body').innerHTML = data.calendar_events.length
-          ? data.calendar_events.map(ev => `<tr>
-              <td class="mono">${escapeHtml(ev.event_id)}</td>
-              <td>${escapeHtml(ev.title)}</td>
-              <td class="mono">${escapeHtml(ev.start_date)}..${escapeHtml(ev.end_date)}</td>
-              <td class="mono">${escapeHtml(ev.receipt_code || '-')}</td>
-            </tr>`).join('')
-          : '<tr><td colspan="4" class="muted">No calendar events yet. Confirm a booking on Coordinator (:8000).</td></tr>';
-
-        document.getElementById('policies-body').innerHTML = data.policies.map(p => `<tr>
-          <td class="mono">${escapeHtml(p.doc_id)}</td>
-          <td><strong>${escapeHtml(p.title)}</strong><div class="muted">${escapeHtml(p.body)}</div></td>
-          <td class="mono">${escapeHtml(p.authority)}</td>
-          <td class="mono">${escapeHtml(p.effective_date)}</td>
-        </tr>`).join('');
-
-        document.getElementById('events-body').innerHTML = data.recent_events.length
-          ? data.recent_events.map(e => `<tr>
-              <td>${statusPill(e.status)} <span class="mono">${escapeHtml(e.kind)}</span></td>
-              <td>${escapeHtml(e.detail)}</td>
-              <td class="mono muted">${escapeHtml(e.timestamp.slice(11, 19))}</td>
-            </tr>`).join('')
-          : '<tr><td colspan="3" class="muted">Waiting for requests...</td></tr>';
-      } catch (err) {
-        document.getElementById('status-pill').textContent = 'Inspector error';
-      }
-    }
-    """
-    return HTMLResponse(
-        render_service_console(
-            title="Guide, Policy RAG, Weather & MCP Microservice",
-            subtitle="TF-IDF policy RAG with authority conflict resolution, Open-Meteo/Frankfurter tools, and MCP JSON-RPC 2.0",
-            service_name=SERVICE_NAME,
-            port=8003,
-            pillar_badge="Pillar 2 & 3 · RAG, MCP & Containment",
-            body_html=body,
-            script_js=script,
-        )
-    )
+@app.get("/", include_in_schema=False)
+async def root_to_swagger() -> RedirectResponse:
+    """Redirect service root to FastAPI interactive Swagger UI (`/docs`)."""
+    return RedirectResponse(url="/docs")

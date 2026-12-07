@@ -38,9 +38,10 @@ class Settings(BaseSettings):
     jaeger_ui_url: str = "http://localhost:16686"
     phoenix_ui_url: str = "http://localhost:6006"
     redis_ui_url: str = "http://localhost:8081"
-    flight_ui_url: str = "http://localhost:8001"
-    hotel_ui_url: str = "http://localhost:8002"
-    guide_ui_url: str = "http://localhost:8003"
+    dozzle_ui_url: str = "http://localhost:8082"
+    flight_ui_url: str = "http://localhost:8001/docs"
+    hotel_ui_url: str = "http://localhost:8002/docs"
+    guide_ui_url: str = "http://localhost:8003/docs"
     langgraph_studio_url: str = "https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024"
 
     # Fault Tolerance & Guardrails

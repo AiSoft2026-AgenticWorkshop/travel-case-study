@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "travel-case-study"
 version = "1.0.0"
@@ -30,6 +34,9 @@ dev = [
 studio = [
     "langgraph-cli[inmem]>=0.1.70",
 ]
+
+[tool.setuptools.packages.find]
+include = ["coordinator*", "services*", "shared*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

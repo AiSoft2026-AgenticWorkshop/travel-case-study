@@ -21,6 +21,10 @@ async def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterat
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     monkeypatch.setenv("USE_LIVE_WEATHER", "false")
     monkeypatch.setenv("USE_LIVE_FX", "false")
+    monkeypatch.setenv("USE_LIVE_FLIGHTS", "false")
+    monkeypatch.setenv("USE_LIVE_HOTELS", "false")
+    monkeypatch.setenv("DUFFEL_API_KEY", "")
+    monkeypatch.setenv("LITEAPI_API_KEY", "")
     monkeypatch.setenv("CHECKPOINT_DB_PATH", str(db_path))
     monkeypatch.setenv("DATA_DIR", str(data_dir))
 

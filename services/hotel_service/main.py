@@ -13,12 +13,13 @@ Learn more in the educational guide:
 from __future__ import annotations
 
 import json
+import logging
 from collections import deque
 from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from services.hotel_service.providers import (
@@ -30,10 +31,12 @@ from services.hotel_service.providers import (
     search_liteapi_hotels,
 )
 from shared.schemas import HotelOption
-from shared.service_ui import render_service_console
 from shared.telemetry import get_tracer, install_fastapi_tracing_middleware, setup_telemetry
 
 SERVICE_NAME = "hotel-service"
+if not logging.getLogger().handlers:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logger = logging.getLogger(SERVICE_NAME)
 setup_telemetry(SERVICE_NAME)
 
 app = FastAPI(title="Istanbul Hotel Service", version="1.0.0")
@@ -55,6 +58,8 @@ def _record_event(kind: str, detail: str, status: str = "ok") -> None:
             "status": status,
         }
     )
+    log_fn = logger.warning if status == "err" else logger.info
+    log_fn("[hotel-service] %s: %s", kind, detail)
 
 HOTELS: list[HotelOption] = [
     HotelOption(
@@ -281,99 +286,7 @@ async def inspector_state() -> dict[str, Any]:
     }
 
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-async def hotel_inspector_ui() -> HTMLResponse:
-    body = """
-    <div class="kpi-grid" id="kpis"></div>
-
-    <div class="grid-2">
-      <div class="card">
-        <h2>Container-Local Hotel Holds &amp; Rollback Monitor</h2>
-        <p class="muted">Owned exclusively by <span class="mono">hotel-service</span> RAM. During a simulated 500 failure, no hotel hold is created and the flight hold on <span class="mono">:8001</span> is rolled back to <span class="pill err">released</span>.</p>
-        <table>
-          <thead><tr><th>Hold ID</th><th>Hotel</th><th>Status</th><th>Voucher</th><th>Ver</th></tr></thead>
-          <tbody id="holds-body"><tr><td colspan="5" class="muted">No holds yet.</td></tr></tbody>
-        </table>
-      </div>
-
-      <div class="card">
-        <h2>Recent Service Activity</h2>
-        <table>
-          <thead><tr><th>Type</th><th>Detail</th><th>Time</th></tr></thead>
-          <tbody id="events-body"><tr><td colspan="3" class="muted">Waiting for requests...</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Hotel Inventory Catalog</h2>
-      <table>
-        <thead><tr><th>Hotel ID</th><th>Name</th><th>Neighborhood</th><th>Nights</th><th>Price</th><th>Cancellation Policy</th></tr></thead>
-        <tbody id="hotels-body"></tbody>
-      </table>
-    </div>
-    """
-    script = """
-    function statusPill(st) {
-      const cls = st === 'confirmed' || st === 'ok' ? 'ok' : st === 'released' || st === 'err' ? 'err' : st === 'edit' ? 'edit' : 'wait';
-      return `<span class="pill ${cls}">${escapeHtml(st)}</span>`;
-    }
-
-    async function refreshInspector() {
-      try {
-        const res = await fetch('/inspector');
-        const data = await res.json();
-        document.getElementById('status-pill').textContent = 'Healthy · ' + new Date().toLocaleTimeString();
-        const c = data.counts;
-        document.getElementById('kpis').innerHTML = [
-          ['Provider Mode', data.provider_mode || 'fixture'],
-          ['Hotels in Catalog', c.hotels_count],
-          ['Active Holds', c.active_holds],
-          ['Confirmed Vouchers', c.confirmed_holds],
-          ['Released / Rolled Back', c.released_holds],
-          ['Simulated 500s', c.simulated_failures],
-          ['Idempotent Ops', c.operations_count],
-        ].map(([k, v]) => `<div class="kpi"><div class="kpi-label">${escapeHtml(k)}</div><div class="kpi-val" style="font-size:${typeof v === 'string' ? '16px' : '22px'};">${escapeHtml(v)}</div></div>`).join('');
-
-        document.getElementById('holds-body').innerHTML = data.holds.length
-          ? data.holds.map(h => `<tr>
-              <td class="mono">${escapeHtml(h.hold_id)}</td>
-              <td class="mono">${escapeHtml(h.hotel_id)}</td>
-              <td>${statusPill(h.status)}</td>
-              <td class="mono">${escapeHtml(h.voucher || '-')}</td>
-              <td>v${escapeHtml(h.quote_version || '-')}</td>
-            </tr>`).join('')
-          : '<tr><td colspan="5" class="muted">No holds yet. Run a trip from Coordinator (:8000).</td></tr>';
-
-        document.getElementById('hotels-body').innerHTML = data.hotels.map(h => `<tr>
-          <td class="mono">${escapeHtml(h.hotel_id)}</td>
-          <td>${escapeHtml(h.name)}</td>
-          <td>${escapeHtml(h.neighborhood)}</td>
-          <td>${escapeHtml(h.nights)}</td>
-          <td class="mono">$${escapeHtml(h.price_usd)}</td>
-          <td>${escapeHtml(h.cancellation_policy)}</td>
-        </tr>`).join('');
-
-        document.getElementById('events-body').innerHTML = data.recent_events.length
-          ? data.recent_events.map(e => `<tr>
-              <td>${statusPill(e.status)} <span class="mono">${escapeHtml(e.kind)}</span></td>
-              <td>${escapeHtml(e.detail)}</td>
-              <td class="mono muted">${escapeHtml(e.timestamp.slice(11, 19))}</td>
-            </tr>`).join('')
-          : '<tr><td colspan="3" class="muted">Waiting for requests...</td></tr>';
-      } catch (err) {
-        document.getElementById('status-pill').textContent = 'Inspector error';
-      }
-    }
-    """
-    return HTMLResponse(
-        render_service_console(
-            title="Hotel Inventory & Atomic Rollback Microservice",
-            subtitle="Isolated hotel PMS inventory, sold-out fallback, idempotent holds, and 500 rollback hook",
-            service_name=SERVICE_NAME,
-            port=8002,
-            pillar_badge="Pillar 3 & 5 · Isolation & Rollback",
-            body_html=body,
-            script_js=script,
-        )
-    )
+@app.get("/", include_in_schema=False)
+async def root_to_swagger() -> RedirectResponse:
+    """Redirect service root to FastAPI interactive Swagger UI (`/docs`)."""
+    return RedirectResponse(url="/docs")

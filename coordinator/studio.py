@@ -11,6 +11,10 @@ Usage:
 
 from __future__ import annotations
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from coordinator.config import settings
 from coordinator.graph import build_travel_graph
 from shared.telemetry import setup_telemetry

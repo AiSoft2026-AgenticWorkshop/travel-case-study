@@ -47,6 +47,32 @@
       text-decoration: none;
     }
     .badge.gold { background: var(--gold); color: var(--ink); font-weight: 600; border-color: var(--gold); }
+    .dock {
+      background: #132F63;
+      border-bottom: 1px solid rgba(255,255,255,0.14);
+      padding: 8px 24px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      font-size: 12px;
+    }
+    .dock-label { color: #B9C7DC; font-weight: 600; margin-right: 4px; }
+    .dock a {
+      color: #E8EEF7;
+      text-decoration: none;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.16);
+    }
+    .dock a:hover { background: rgba(255,255,255,0.18); }
+    .dock a.active {
+      background: var(--gold);
+      color: var(--ink);
+      border-color: var(--gold);
+      font-weight: 700;
+    }
     main {
       max-width: 1380px;
       margin: 0 auto;
@@ -168,8 +194,22 @@
     <div class="badges">
       <span id="health-badge" class="badge">Loading health...</span>
       <a id="jaeger-link" class="badge gold" href="http://localhost:16686" target="_blank" rel="noreferrer">Open Jaeger UI</a>
+      <a id="phoenix-link" class="badge gold" href="http://localhost:6006" target="_blank" rel="noreferrer">Open Phoenix UI</a>
     </div>
   </header>
+
+  <nav class="dock" id="service-dock">
+    <span class="dock-label">Mission Control:</span>
+    <a href="/" class="active">Coordinator (:8000)</a>
+    <a id="dock-flight" href="http://localhost:8001" target="_blank" rel="noreferrer">Flight &amp; A2A (:8001)</a>
+    <a id="dock-hotel" href="http://localhost:8002" target="_blank" rel="noreferrer">Hotel &amp; Rollback (:8002)</a>
+    <a id="dock-guide" href="http://localhost:8003" target="_blank" rel="noreferrer">Guide / RAG / MCP (:8003)</a>
+    <a id="dock-redis" href="http://localhost:8081" target="_blank" rel="noreferrer">Redis UI (:8081)</a>
+    <a id="dock-jaeger" href="http://localhost:16686" target="_blank" rel="noreferrer">Jaeger (:16686)</a>
+    <a id="dock-phoenix" href="http://localhost:6006" target="_blank" rel="noreferrer">Arize Phoenix (:6006)</a>
+    <a id="dock-studio" href="https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024" target="_blank" rel="noreferrer" title="Run: langgraph dev">LangGraph Studio (:2024)</a>
+    <a href="/docs" target="_blank" rel="noreferrer">API Docs (/docs)</a>
+  </nav>
 
   <main>
     <section>
@@ -214,7 +254,10 @@
       </div>
 
       <div class="card">
-        <h2>Execution Event Stream</h2>
+        <h2 style="display:flex;justify-content:space-between;align-items:center;">
+          <span>Execution Event Stream</span>
+          <span id="sse-badge" class="pill edit">SSE: Idle</span>
+        </h2>
         <div id="event-list" class="mono" style="max-height: 290px; overflow-y: auto;">
           Click <strong>Run Case Study</strong> to start a LangGraph trace.
         </div>
@@ -284,20 +327,92 @@
         <div class="tabs">
           <button class="tab-btn active" onclick="showTab('tab-quote', this)">Itinerary &amp; Ledger</button>
           <button class="tab-btn" onclick="showTab('tab-explain', this)">Explainability (ReAct &amp; RAG)</button>
-          <button class="tab-btn" onclick="showTab('tab-otel', this)">Observability (OTel Spans)</button>
+          <button class="tab-btn" onclick="showTab('tab-otel', this)">Observability (Jaeger &amp; Phoenix)</button>
           <button class="tab-btn" onclick="showTab('tab-eval', this)">Trajectory Eval &amp; Resilience</button>
+          <button class="tab-btn" onclick="showTab('tab-mermaid', this)">LangGraph Pipeline (Mermaid)</button>
         </div>
 
         <div id="tab-quote" class="tab-panel active"><p class="muted">Run a workflow to inspect quotes, holds, MCP sync, and the PII-scrubbed dossier.</p></div>
         <div id="tab-explain" class="tab-panel"><p class="muted">Run a workflow to inspect ReAct reasoning trails and RAG policy citations.</p></div>
         <div id="tab-otel" class="tab-panel"><p class="muted">Run a workflow to inspect OpenTelemetry spans across coordinator &amp; services.</p></div>
         <div id="tab-eval" class="tab-panel"><p class="muted">Run a workflow to inspect the 5-invariant Trajectory Evaluator &amp; P0 queue.</p></div>
+        <div id="tab-mermaid" class="tab-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <div style="font-size:12.5px;color:var(--muted);">
+              Live topology exported from compiled <span class="mono">StateGraph.get_graph(xray=True).draw_mermaid()</span>.
+              For interactive time-travel debugging, run <span class="mono">langgraph dev</span> and open <strong>LangGraph Studio (:2024)</strong>.
+            </div>
+            <button class="secondary" onclick="loadMermaid()">Refresh Graph</button>
+          </div>
+          <div id="mermaid-render" style="background:#fff;border:1px solid var(--border);border-radius:8px;padding:12px;overflow-x:auto;margin-bottom:10px;">Loading compiled LangGraph diagram...</div>
+          <details>
+            <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--navy);">Raw Compiled Mermaid Definition</summary>
+            <pre id="mermaid-raw">Loading...</pre>
+          </details>
+        </div>
       </div>
     </section>
   </main>
 
   <script>
     let currentRun = null;
+    let activeSSE = null;
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function setSseStatus(label, cls) {
+      const el = document.getElementById('sse-badge');
+      if (!el) return;
+      el.textContent = label;
+      el.className = `pill ${cls}`;
+    }
+
+    function disconnectSSE() {
+      if (activeSSE) {
+        activeSSE.close();
+        activeSSE = null;
+      }
+    }
+
+    function connectSSE(runId) {
+      disconnectSSE();
+      if (!window.EventSource) return;
+      setSseStatus('SSE: Connecting...', 'wait');
+      const es = new EventSource(`/api/runs/${encodeURIComponent(runId)}/stream`);
+      activeSSE = es;
+
+      es.onopen = () => setSseStatus('SSE: Connected', 'ok');
+      es.addEventListener('node_active', (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          const g = document.getElementById(`node-${data.node_id}`);
+          const shape = g && g.querySelector('.node-box');
+          if (shape && data.outcome) shape.setAttribute('class', `node-box ${data.outcome}`);
+        } catch (_) {}
+      });
+      es.addEventListener('run_paused', () => setSseStatus('SSE: Waiting HITL', 'wait'));
+      es.addEventListener('run_completed', () => {
+        setSseStatus('SSE: Completed', 'ok');
+        disconnectSSE();
+      });
+      es.onerror = () => {
+        if (es.readyState === EventSource.CLOSED) {
+          setSseStatus('SSE: Closed', 'edit');
+        }
+      };
+    }
+
+    function adaptLocalhost(url) {
+      const host = window.location.hostname || 'localhost';
+      return (url || '').replace('http://localhost:', `http://${host}:`);
+    }
 
     async function loadHealth() {
       try {
@@ -305,9 +420,39 @@
         const h = await res.json();
         document.getElementById('health-badge').textContent =
           `Mode: ${h.service_mode} | LLM: ${h.llm_provider} (${h.fast_model}) | Cache: ${h.cache.backend}`;
-        document.getElementById('jaeger-link').href = h.jaeger_ui_url || 'http://localhost:16686';
+        const links = h.ui_links || {};
+        document.getElementById('jaeger-link').href = adaptLocalhost(h.jaeger_ui_url || links.jaeger || 'http://localhost:16686');
+        document.getElementById('phoenix-link').href = adaptLocalhost(h.phoenix_ui_url || links.phoenix || 'http://localhost:6006');
+        if (links.flight) document.getElementById('dock-flight').href = adaptLocalhost(links.flight);
+        if (links.hotel) document.getElementById('dock-hotel').href = adaptLocalhost(links.hotel);
+        if (links.guide) document.getElementById('dock-guide').href = adaptLocalhost(links.guide);
+        if (links.redis) document.getElementById('dock-redis').href = adaptLocalhost(links.redis);
+        if (links.jaeger) document.getElementById('dock-jaeger').href = adaptLocalhost(links.jaeger);
+        if (links.phoenix) document.getElementById('dock-phoenix').href = adaptLocalhost(links.phoenix);
+        if (links.langgraph_studio) document.getElementById('dock-studio').href = links.langgraph_studio;
       } catch (e) {
         document.getElementById('health-badge').textContent = 'Health check failed';
+      }
+    }
+
+    async function loadMermaid() {
+      const rawEl = document.getElementById('mermaid-raw');
+      const renderEl = document.getElementById('mermaid-render');
+      try {
+        const res = await fetch('/api/graph/mermaid');
+        const data = await res.json();
+        rawEl.textContent = data.mermaid || 'Unavailable';
+        try {
+          const mod = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+          const mermaid = mod.default;
+          mermaid.initialize({ startOnLoad: false, theme: 'base' });
+          const out = await mermaid.render('lg-compiled-svg', data.mermaid);
+          renderEl.innerHTML = out.svg;
+        } catch (renderErr) {
+          renderEl.innerHTML = `<p class="muted">Mermaid CDN renderer offline; showing compiled graph definition below (${(data.nodes || []).length} nodes, ${data.edge_count || 0} edges).</p>`;
+        }
+      } catch (err) {
+        rawEl.textContent = 'Failed to fetch /api/graph/mermaid';
       }
     }
 
@@ -319,6 +464,8 @@
     }
 
     function resetUI() {
+      disconnectSSE();
+      setSseStatus('SSE: Idle', 'edit');
       currentRun = null;
       document.getElementById('hitl-box').style.display = 'none';
       document.getElementById('event-list').innerHTML = 'Click <strong>Run Case Study</strong> to start a LangGraph trace.';
@@ -328,6 +475,7 @@
     async function startRun() {
       const btn = document.getElementById('run-btn');
       btn.disabled = true;
+      disconnectSSE();
       try {
         const payload = {
           request_text: document.getElementById('request_text').value,
@@ -348,6 +496,7 @@
         });
         currentRun = await res.json();
         renderRun(currentRun);
+        connectSSE(currentRun.run_id);
       } finally {
         btn.disabled = false;
       }
@@ -483,25 +632,32 @@
       ).join('');
       document.getElementById('tab-explain').innerHTML = `<h3>Auditable ReAct Decision Trails</h3>${reactHtml || '<p>No ReAct steps yet.</p>'}<h3>Grounded Policy Citations (RAG Conflict Resolution)</h3>${ragHtml || '<p>No RAG citations yet.</p>'}`;
 
-      // 6. Tab 3: OpenTelemetry Spans
+      // 6. Tab 3: OpenTelemetry Spans (Jaeger + Arize Phoenix)
       const spans = run.spans || [];
       const maxDur = Math.max(1, ...spans.map(s => s.duration_ms || 1));
       const spanRows = spans.map(s => {
         const w = Math.max(4, Math.round(((s.duration_ms || 0.2) / maxDur) * 100));
-        const info = Object.entries(s.attributes || {})
-          .filter(([k]) => ['llm.tier', 'llm.model', 'llm.cost_usd', 'cache.hit', 'retry.attempts', 'resilience.fallback_provider', 'fault_containment.weather_degraded'].includes(k))
+        const attrs = s.attributes || {};
+        const oiKind = attrs['openinference.span.kind']
+          ? `<span class="pill edit">${escapeHtml(attrs['openinference.span.kind'])}</span>`
+          : '<span class="muted">-</span>';
+        const info = Object.entries(attrs)
+          .filter(([k]) => ['llm.model_name', 'llm.tier', 'llm.model', 'llm.cost_usd', 'cache.hit', 'rag.hit_count', 'retry.attempts', 'resilience.fallback_provider', 'fault_containment.weather_degraded'].includes(k))
           .map(([k, v]) => `${k}=${v}`).join(' ');
         return `<tr>
-          <td class="mono">${s.service_name}</td>
-          <td class="mono">${s.name}</td>
+          <td class="mono">${escapeHtml(s.service_name)}</td>
+          <td>${oiKind}</td>
+          <td class="mono">${escapeHtml(s.name)}</td>
           <td><div class="span-bar-wrap"><div class="span-bar" style="width:${w}%"></div></div></td>
-          <td class="mono">${s.duration_ms} ms</td>
-          <td class="mono">${info || '-'}</td>
+          <td class="mono">${escapeHtml(s.duration_ms)} ms</td>
+          <td class="mono">${escapeHtml(info || '-')}</td>
         </tr>`;
       }).join('');
+      const jaegerUrl = adaptLocalhost(run.jaeger_trace_url || 'http://localhost:16686');
+      const phoenixUrl = adaptLocalhost(run.phoenix_ui_url || 'http://localhost:6006');
       document.getElementById('tab-otel').innerHTML =
-        `<p><strong>Trace ID:</strong> <span class="mono">${run.trace_id || 'N/A'}</span> &nbsp;|&nbsp; <a href="${run.jaeger_trace_url}" target="_blank" rel="noreferrer">Inspect in Jaeger UI &rarr;</a></p>
-         <table><tr><th>Service</th><th>Span</th><th>Waterfall</th><th>Duration</th><th>Key Attributes</th></tr>${spanRows}</table>`;
+        `<p><strong>Trace ID:</strong> <span class="mono">${escapeHtml(run.trace_id || 'N/A')}</span> &nbsp;|&nbsp; <a href="${escapeHtml(jaegerUrl)}" target="_blank" rel="noreferrer">Inspect in Jaeger UI &rarr;</a> &nbsp;|&nbsp; <a href="${escapeHtml(phoenixUrl)}" target="_blank" rel="noreferrer">Inspect in Arize Phoenix &rarr;</a></p>
+         <table><tr><th>Service</th><th>OpenInference</th><th>Span</th><th>Waterfall</th><th>Duration</th><th>Key Attributes</th></tr>${spanRows}</table>`;
 
       // 7. Tab 4: Trajectory Eval & Resilience
       let t4 = '';
@@ -525,6 +681,7 @@
     }
 
     loadHealth();
+    loadMermaid();
   </script>
 </body>
 </html>

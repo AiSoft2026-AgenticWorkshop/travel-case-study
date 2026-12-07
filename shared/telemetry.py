@@ -86,18 +86,42 @@ _PROVIDERS: dict[str, TracerProvider] = {}
 _SHARED_RECORDER = InMemorySpanRecorder(service_name="travel-system")
 
 
+def get_otlp_endpoints() -> list[str]:
+    """Return unique OTLP HTTP endpoints configured via OTEL_EXPORTER_OTLP_ENDPOINT and PHOENIX_COLLECTOR_ENDPOINT."""
+    raw: list[str] = []
+    otel_ep = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "").strip()
+    if otel_ep:
+        raw.extend(part.strip() for part in otel_ep.split(",") if part.strip())
+    phoenix_ep = os.getenv("PHOENIX_COLLECTOR_ENDPOINT", "").strip()
+    if phoenix_ep:
+        raw.append(phoenix_ep)
+
+    seen: set[str] = set()
+    unique: list[str] = []
+    for url in raw:
+        if url not in seen:
+            seen.add(url)
+            unique.append(url)
+    return unique
+
+
 def setup_telemetry(service_name: str) -> TracerProvider:
-    """Configure OpenTelemetry TracerProvider with OTLP HTTP exporter + in-memory recorder."""
+    """Configure OpenTelemetry TracerProvider with OTLP HTTP exporters (Jaeger + Phoenix) + in-memory recorder."""
     with _LOCK:
         if service_name in _PROVIDERS:
             return _PROVIDERS[service_name]
 
-        resource = Resource.create({"service.name": service_name})
+        project_name = os.getenv("PHOENIX_PROJECT_NAME", "travel-case-study").strip() or "travel-case-study"
+        resource = Resource.create(
+            {
+                "service.name": service_name,
+                "openinference.project.name": project_name,
+            }
+        )
         provider = TracerProvider(resource=resource)
         provider.add_span_processor(_SHARED_RECORDER)
 
-        otlp_endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "").strip()
-        if otlp_endpoint:
+        for otlp_endpoint in get_otlp_endpoints():
             exporter = OTLPSpanExporter(endpoint=otlp_endpoint, timeout=3)
             provider.add_span_processor(BatchSpanProcessor(exporter))
 

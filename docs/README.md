@@ -6,7 +6,7 @@ Welcome! If you are new to LangGraph, Docker, OpenTelemetry, or multi-agent arch
 
 0. **[Step-by-Step Setup for Beginners](../README.md#step-by-step-setup-for-beginners)** — Start here if you have not cloned, configured `.env`, and run the app yet (covers macOS, Linux, Windows, Docker, and local Python).
 1. **[06 · LangGraph Workflow Walkthrough](06-langgraph-walkthrough.md)** — See how the visual workflow diagram maps line-by-line into `TripState` and `coordinator/graph.py`.
-2. **[01 · Observability & Trajectory Evaluation](01-observability.md)** — Understand why `print()` breaks down in multi-agent systems and how to inspect real OpenTelemetry spans in Jaeger.
+2. **[01 · Observability & Trajectory Evaluation](01-observability.md)** — Understand why `print()` breaks down in multi-agent systems and how to inspect real OpenTelemetry & OpenInference spans in **Jaeger** and **Arize Phoenix**.
 3. **[02 · Explainability: ReAct & Grounded RAG](02-explainability.md)** — Learn how specialists "think out loud" and resolve conflicting policy bulletins (`POL-BAG-2026` vs `POL-BAG-2025`).
 4. **[03 · Container Isolation, MCP & A2A](03-isolation-docker.md)** — Read a beginner-friendly breakdown of our 15-line Dockerfiles, Docker Compose networking, MCP JSON-RPC, and A2A Agent Cards.
 5. **[04 · Scalability: Parallelism, Redis, Pruning & Routing](04-scalability.md)** — See how async fan-out, caching, context pruning, and Fast vs. Reasoning model routing prevent bottlenecks.
@@ -28,8 +28,11 @@ Welcome! If you are new to LangGraph, Docker, OpenTelemetry, or multi-agent arch
 ### Observability, Caching & Containers
 - [OpenTelemetry Python Getting Started](https://opentelemetry.io/docs/languages/python/getting-started/) — Traces, spans, attributes, and W3C `traceparent` context propagation.
 - [Jaeger Tracing Documentation](https://www.jaegertracing.io/docs/) — Visualizing distributed microservice waterfalls.
+- [Arize Phoenix Documentation](https://docs.arize.com/phoenix) — Inspecting OpenInference LLM, RAG Retriever, and Agent spans.
 - [Docker & Docker Compose Quickstart](https://docs.docker.com/compose/gettingstarted/) — Running multi-container apps with healthchecks and isolated networks.
 - [Redis Python (`redis-py` asyncio)](https://redis.readthedocs.io/en/stable/examples/asyncio_examples.html) — Caching and priority queues in async Python.
 
-### LLM APIs
+### LLM & Live Travel Sandbox APIs
 - [Google Gemini API (`google-genai` SDK)](https://ai.google.dev/gemini-api/docs/structured-output) — Structured JSON output with Pydantic schemas.
+- [Duffel Flights API Docs](https://duffel.com/docs) — Real flight search, hold orders (`type="hold"`), and cancellations in free sandbox mode (`duffel_test_...`).
+- [LiteAPI / Nuitée Hotel API Docs](https://docs.liteapi.travel) — Real hotel rates, prebooking, booking, and cancellations in free sandbox mode (`sand_...`).

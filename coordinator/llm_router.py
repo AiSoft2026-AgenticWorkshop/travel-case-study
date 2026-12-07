@@ -104,6 +104,14 @@ class LLMRouter:
             prompt_text = "\n".join(m["content"] for m in pruned_msgs)
             prompt_tokens = estimate_tokens(prompt_text)
 
+            span.set_attribute("openinference.span.kind", "LLM")
+            span.set_attribute("llm.model_name", model_name)
+            span.set_attribute("input.value", prompt_text[:2000])
+            span.set_attribute("llm.input_messages.0.message.role", "system")
+            span.set_attribute("llm.input_messages.0.message.content", system_prompt[:1000])
+            span.set_attribute("llm.input_messages.1.message.role", "user")
+            span.set_attribute("llm.input_messages.1.message.content", user_prompt[:1000])
+
             result_obj: T
             if settings.llm_provider == "gemini" and settings.gemini_api_key:
                 try:
@@ -121,12 +129,19 @@ class LLMRouter:
                 result_obj = response_model.model_validate(mock_factory())
 
             latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-            completion_tokens = estimate_tokens(result_obj.model_dump_json())
+            result_json = result_obj.model_dump_json()
+            completion_tokens = estimate_tokens(result_json)
             rate = 0.00015 if tier == "fast" else 0.0025
             cost_usd = round(((prompt_tokens + completion_tokens) / 1000.0) * rate, 6)
 
             span.set_attribute("llm.prompt_tokens", prompt_tokens)
             span.set_attribute("llm.completion_tokens", completion_tokens)
+            span.set_attribute("llm.token_count.prompt", prompt_tokens)
+            span.set_attribute("llm.token_count.completion", completion_tokens)
+            span.set_attribute("llm.token_count.total", prompt_tokens + completion_tokens)
+            span.set_attribute("output.value", result_json[:2000])
+            span.set_attribute("llm.output_messages.0.message.role", "assistant")
+            span.set_attribute("llm.output_messages.0.message.content", result_json[:2000])
             span.set_attribute("llm.cost_usd", cost_usd)
             span.set_attribute("llm.latency_ms", latency_ms)
 

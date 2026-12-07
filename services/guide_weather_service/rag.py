@@ -40,6 +40,8 @@ class LocalPolicyRAG:
         if not self.policies_dir.exists():
             return
         for path in sorted(self.policies_dir.glob("*.md")):
+            if path.name.upper() == "README.MD":
+                continue
             raw = path.read_text(encoding="utf-8").strip()
             parts = raw.split("\n\n", 1)
             meta: dict[str, str] = {}

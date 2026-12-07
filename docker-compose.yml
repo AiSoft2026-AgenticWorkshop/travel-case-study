@@ -1,6 +1,6 @@
-# 6-Container Production Architecture for Istanbul Trip & Disruption Recovery
+# 8-Container Production Architecture for Istanbul Trip & Disruption Recovery
 # Separates "The Brain" (coordinator) from isolated "Hands" (flight, hotel, guide-weather),
-# backed by Redis (cache + P0 priority queue) and Jaeger (OpenTelemetry trace UI).
+# backed by Redis (+ Redis Commander UI), Jaeger (distributed OTel waterfall), and Arize Phoenix (AI/RAG/LLM trace UI).
 # Guide: docs/03-isolation-docker.md
 
 services:
@@ -11,6 +11,19 @@ services:
     ports:
       - "16686:16686" # Jaeger Web UI
       - "4318:4318"   # OTLP HTTP trace receiver
+    networks:
+      - travel-net
+
+  phoenix:
+    image: arizephoenix/phoenix:latest
+    environment:
+      - PHOENIX_WORKING_DIR=/phoenix
+      - PHOENIX_ENABLE_AUTH=false # Disabled for frictionless local workshop demos (enable auth in production)
+    ports:
+      - "6006:6006"   # Arize Phoenix AI Trace UI & OTLP HTTP (/v1/traces)
+      - "4317:4317"   # OTLP gRPC receiver
+    volumes:
+      - phoenix_data:/phoenix
     networks:
       - travel-net
 
@@ -26,14 +39,29 @@ services:
     networks:
       - travel-net
 
+  redis-ui:
+    image: rediscommander/redis-commander:latest
+    environment:
+      - REDIS_HOSTS=local:redis:6379
+    ports:
+      - "8081:8081"   # Redis Commander Web UI (inspect cache:* & queue:p0)
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - travel-net
+
   flight-service:
     build:
       context: .
       dockerfile: services/flight_service/Dockerfile
     environment:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
-      - AMADEUS_CLIENT_ID=${AMADEUS_CLIENT_ID:-}
-      - AMADEUS_CLIENT_SECRET=${AMADEUS_CLIENT_SECRET:-}
+      - PHOENIX_COLLECTOR_ENDPOINT=http://phoenix:6006/v1/traces
+      - PHOENIX_PROJECT_NAME=travel-case-study
+      - USE_LIVE_FLIGHTS=${USE_LIVE_FLIGHTS:-true}
+      - DUFFEL_API_KEY=${DUFFEL_API_KEY:-}
+      - DUFFEL_ORIGIN_IATA=${DUFFEL_ORIGIN_IATA:-AMS}
     ports:
       - "8001:8001"
     mem_limit: 256m
@@ -44,6 +72,7 @@ services:
       retries: 5
     depends_on:
       - jaeger
+      - phoenix
     networks:
       - travel-net
 
@@ -53,6 +82,10 @@ services:
       dockerfile: services/hotel_service/Dockerfile
     environment:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+      - PHOENIX_COLLECTOR_ENDPOINT=http://phoenix:6006/v1/traces
+      - PHOENIX_PROJECT_NAME=travel-case-study
+      - USE_LIVE_HOTELS=${USE_LIVE_HOTELS:-true}
+      - LITEAPI_API_KEY=${LITEAPI_API_KEY:-}
     ports:
       - "8002:8002"
     mem_limit: 256m
@@ -63,6 +96,7 @@ services:
       retries: 5
     depends_on:
       - jaeger
+      - phoenix
     networks:
       - travel-net
 
@@ -72,6 +106,8 @@ services:
       dockerfile: services/guide_weather_service/Dockerfile
     environment:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+      - PHOENIX_COLLECTOR_ENDPOINT=http://phoenix:6006/v1/traces
+      - PHOENIX_PROJECT_NAME=travel-case-study
       - USE_LIVE_WEATHER=${USE_LIVE_WEATHER:-true}
       - USE_LIVE_FX=${USE_LIVE_FX:-true}
       - DATA_DIR=/app/data
@@ -86,6 +122,7 @@ services:
       retries: 5
     depends_on:
       - jaeger
+      - phoenix
     networks:
       - travel-net
 
@@ -102,7 +139,14 @@ services:
       - CHECKPOINT_DB_PATH=/app/data/checkpoints.db
       - DATA_DIR=/app/data
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+      - PHOENIX_COLLECTOR_ENDPOINT=http://phoenix:6006/v1/traces
+      - PHOENIX_PROJECT_NAME=travel-case-study
       - JAEGER_UI_URL=http://localhost:16686
+      - PHOENIX_UI_URL=http://localhost:6006
+      - REDIS_UI_URL=http://localhost:8081
+      - FLIGHT_UI_URL=http://localhost:8001
+      - HOTEL_UI_URL=http://localhost:8002
+      - GUIDE_UI_URL=http://localhost:8003
       - LLM_PROVIDER=${LLM_PROVIDER:-mock}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
@@ -130,11 +174,14 @@ services:
         condition: service_healthy
       jaeger:
         condition: service_started
+      phoenix:
+        condition: service_started
     networks:
       - travel-net
 
 volumes:
   checkpoint_data:
+  phoenix_data:
 
 networks:
   travel-net:

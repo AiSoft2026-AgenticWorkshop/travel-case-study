@@ -1,0 +1,7 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "istanbul_travel": "./coordinator/studio.py:graph"
+  },
+  "env": ".env"
+}

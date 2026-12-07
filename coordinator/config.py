@@ -31,9 +31,17 @@ class Settings(BaseSettings):
     checkpoint_db_path: str = "./data/checkpoints.db"
     data_dir: str = "./data"
 
-    # Observability
+    # Observability & Mission Control UI Links
     otel_exporter_otlp_endpoint: str = ""
+    phoenix_collector_endpoint: str = ""
+    phoenix_project_name: str = "travel-case-study"
     jaeger_ui_url: str = "http://localhost:16686"
+    phoenix_ui_url: str = "http://localhost:6006"
+    redis_ui_url: str = "http://localhost:8081"
+    flight_ui_url: str = "http://localhost:8001"
+    hotel_ui_url: str = "http://localhost:8002"
+    guide_ui_url: str = "http://localhost:8003"
+    langgraph_studio_url: str = "https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024"
 
     # Fault Tolerance & Guardrails
     default_budget_cap_usd: float = 600.0

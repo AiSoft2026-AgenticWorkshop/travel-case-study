@@ -140,6 +140,7 @@ def _build_run_response(run_id: str, snapshot: Any, *, idempotent_replay: bool =
         "spans": spans,
         "trace_id": trace_id,
         "jaeger_trace_url": f"{settings.jaeger_ui_url}/trace/{trace_id}" if trace_id else settings.jaeger_ui_url,
+        "phoenix_ui_url": settings.phoenix_ui_url,
     }
 
 
@@ -170,6 +171,30 @@ async def health() -> dict[str, Any]:
         "reasoning_model": settings.reasoning_model if settings.llm_provider != "mock" else "mock-reasoning-v1",
         "cache": cache_store.health_info(),
         "jaeger_ui_url": settings.jaeger_ui_url,
+        "phoenix_ui_url": settings.phoenix_ui_url,
+        "ui_links": {
+            "jaeger": settings.jaeger_ui_url,
+            "phoenix": settings.phoenix_ui_url,
+            "redis": settings.redis_ui_url,
+            "flight": settings.flight_ui_url,
+            "hotel": settings.hotel_ui_url,
+            "guide": settings.guide_ui_url,
+            "langgraph_studio": settings.langgraph_studio_url,
+        },
+    }
+
+
+@app.get("/api/graph/mermaid")
+async def get_graph_mermaid() -> dict[str, Any]:
+    """Return the compiled LangGraph StateGraph topology as Mermaid syntax."""
+    try:
+        drawable = app.state.graph.get_graph(xray=True)
+    except Exception:
+        drawable = app.state.graph.get_graph()
+    return {
+        "mermaid": drawable.draw_mermaid(),
+        "nodes": list(drawable.nodes.keys()),
+        "edge_count": len(drawable.edges),
     }
 
 
@@ -192,7 +217,10 @@ async def start_run(req: RunTripRequest) -> dict[str, Any]:
     }
 
     with tracer.start_as_current_span("workflow.start_run") as span:
+        span.set_attribute("openinference.span.kind", "AGENT")
+        span.set_attribute("session.id", run_id)
         span.set_attribute("trip.run_id", run_id)
+        span.set_attribute("input.value", req.request_text[:500])
         await app.state.graph.ainvoke(initial_state, config=config)
 
     snapshot = await app.state.graph.aget_state(config)
@@ -235,8 +263,11 @@ async def resume_run(run_id: str, req: ResumeTripRequest) -> dict[str, Any]:
 
     resume_payload: dict[str, Any] = {"action": req.action, **req.payload}
     with tracer.start_as_current_span("workflow.resume_run") as span:
+        span.set_attribute("openinference.span.kind", "AGENT")
+        span.set_attribute("session.id", run_id)
         span.set_attribute("trip.run_id", run_id)
         span.set_attribute("hitl.action", req.action)
+        span.set_attribute("input.value", json.dumps(resume_payload)[:500])
         await app.state.graph.ainvoke(Command(resume=resume_payload), config=config)
 
     updated_snapshot = await app.state.graph.aget_state(config)
@@ -253,6 +284,7 @@ async def get_run_trace(run_id: str) -> dict[str, Any]:
         "run_id": run_id,
         "trace_id": trace_id,
         "jaeger_trace_url": f"{settings.jaeger_ui_url}/trace/{trace_id}" if trace_id else settings.jaeger_ui_url,
+        "phoenix_ui_url": settings.phoenix_ui_url,
         "span_count": len(spans),
         "spans": spans,
     }

@@ -18,22 +18,27 @@ Look at [`shared/telemetry.py`](../shared/telemetry.py):
    traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
    ```
 2. Inside `flight-service`, `install_fastapi_tracing_middleware()` extracts that header and starts its `POST /search` span as a **child** of the coordinator's span.
-3. Both containers export their spans over OTLP HTTP (`http://jaeger:4318/v1/traces`) to **Jaeger**, so one click shows the entire cross-container waterfall!
+3. Both containers export their spans over OTLP HTTP (`http://jaeger:4318/v1/traces` and `http://phoenix:6006/v1/traces`) to **Jaeger** and **Arize Phoenix** simultaneously!
 
-> **Beginner Tip:** Even if you run locally without Docker (`OTEL_EXPORTER_OTLP_ENDPOINT` empty), `InMemorySpanRecorder` in `shared/telemetry.py` captures every span so the Web UI's **Observability** tab still shows the waterfall.
+> **Beginner Tip:** Even if you run locally without Docker (`OTEL_EXPORTER_OTLP_ENDPOINT` and `PHOENIX_COLLECTOR_ENDPOINT` empty), `InMemorySpanRecorder` in `shared/telemetry.py` captures every span so the Web UI's **Observability** tab still shows the waterfall.
 
-## 3. Step-by-Step: Inspecting a Trace in Jaeger UI
+## 3. Jaeger vs. Arize Phoenix (Infrastructure vs. AI Observability)
+- **Jaeger (`http://localhost:16686`):** Best for **distributed systems** debugging—HTTP calls across `coordinator -> flight-service / hotel-service / guide-weather-service`, 503 retries, and rollback latency.
+- **Arize Phoenix (`http://localhost:6006`):** Built on OpenTelemetry + **OpenInference** semantic attributes (`openinference.span.kind` = `AGENT`, `CHAIN`, `LLM`, `RETRIEVER`, `TOOL`). In Phoenix you can inspect:
+  - LLM tier routing (`llm.model_name`, `llm.token_count.*`, `llm.input_messages.*`, `llm.output_messages.*`) even in `mock` mode.
+  - **RAG Retriever spans** (`retrieval.documents.0.document.id`, scores, and policy excerpts from `data/policies/*.md`).
+
+## 4. Step-by-Step: Inspecting a Trace in Jaeger & Phoenix
 1. Start the stack: `docker compose up -d --build`
-2. Run a trip on http://localhost:8000 and open the **Observability (OTel Spans)** tab.
-3. Click **Inspect in Jaeger UI** (or open http://localhost:16686).
-4. Select Service = `coordinator` -> Click **Find Traces**.
-5. Click the newest trace to inspect:
+2. Run a trip on http://localhost:8000 and open the **Observability (Jaeger & Phoenix)** tab.
+3. Click **Inspect in Jaeger UI** (http://localhost:16686) or **Inspect in Arize Phoenix** (http://localhost:6006, project `travel-case-study`).
+4. In Jaeger, select Service = `coordinator` -> Click **Find Traces** to inspect:
    - `llm.tier`, `llm.model`, `llm.prompt_tokens`, `llm.cost_usd`
    - `context.pruned_tokens`
    - `cache.hit` (`false` on run 1, `true` on run 2!)
    - `retry.attempts` and `resilience.fallback_provider` when faults are injected.
 
-## 4. Evaluating Trajectories, Not Just Final Text
+## 5. Evaluating Trajectories, Not Just Final Text
 Checking only the final Markdown summary can miss silent bugs (e.g., an agent overspent the `$600` budget or booked a hotel on the wrong date).
 
 [`coordinator/evaluator.py`](../coordinator/evaluator.py) grades every completed booking against **5 deterministic invariants**:

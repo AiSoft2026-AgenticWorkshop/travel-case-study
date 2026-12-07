@@ -1,0 +1,156 @@
+"""OpenTelemetry distributed tracing & in-process span recorder (Pillar 1: Observability).
+
+This module wires real OpenTelemetry spans across the Coordinator and all isolated
+microservices using W3C `traceparent` HTTP headers. Every span is also captured by
+`InMemorySpanRecorder` so the UI and `/api/runs/{run_id}/trace` endpoint work even
+without running Jaeger, while exporting real OTLP traces to Jaeger when
+`OTEL_EXPORTER_OTLP_ENDPOINT` is configured.
+
+Learn more in the educational guide:
+  docs/01-observability.md
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+from collections import deque
+from typing import Any
+
+from fastapi import FastAPI, Request
+from opentelemetry import trace
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.propagate import extract, inject
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor, TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.trace import SpanKind, StatusCode
+
+
+class InMemorySpanRecorder(SpanProcessor):
+    """Thread-safe ring buffer capturing finished OTel spans for immediate inspection."""
+
+    def __init__(self, service_name: str, max_spans: int = 2000) -> None:
+        self.service_name = service_name
+        self._spans: deque[dict[str, Any]] = deque(maxlen=max_spans)
+        self._lock = threading.Lock()
+
+    def on_start(self, span: Any, parent_context: Any = None) -> None:
+        return None
+
+    def on_end(self, span: ReadableSpan) -> None:
+        ctx = span.get_span_context()
+        parent = span.parent
+        start_ns = span.start_time or 0
+        end_ns = span.end_time or start_ns
+        duration_ms = round((end_ns - start_ns) / 1_000_000.0, 2)
+        attrs = dict(span.attributes) if span.attributes else {}
+        res_attrs = dict(span.resource.attributes) if getattr(span, "resource", None) and span.resource.attributes else {}
+        resolved_service = attrs.get("service.name") or res_attrs.get("service.name") or self.service_name
+        record = {
+            "trace_id": format(ctx.trace_id, "032x"),
+            "span_id": format(ctx.span_id, "016x"),
+            "parent_span_id": format(parent.span_id, "016x") if parent else None,
+            "name": span.name,
+            "service_name": resolved_service,
+            "start_time_ms": round(start_ns / 1_000_000.0, 2),
+            "duration_ms": duration_ms,
+            "status": span.status.status_code.name,
+            "attributes": attrs,
+        }
+        with self._lock:
+            self._spans.append(record)
+
+    def get_spans(self, run_id: str | None = None, trace_id: str | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            items = list(self._spans)
+        if run_id:
+            by_run = [s for s in items if s["attributes"].get("trip.run_id") == run_id]
+            if by_run:
+                trace_ids = {s["trace_id"] for s in by_run}
+                return [s for s in items if s["trace_id"] in trace_ids]
+            return []
+        if trace_id:
+            return [s for s in items if s["trace_id"] == trace_id]
+        return items
+
+    def shutdown(self) -> None:
+        return None
+
+    def force_flush(self, timeout_millis: int = 30000) -> bool:
+        return True
+
+
+_LOCK = threading.Lock()
+_PROVIDERS: dict[str, TracerProvider] = {}
+_SHARED_RECORDER = InMemorySpanRecorder(service_name="travel-system")
+
+
+def setup_telemetry(service_name: str) -> TracerProvider:
+    """Configure OpenTelemetry TracerProvider with OTLP HTTP exporter + in-memory recorder."""
+    with _LOCK:
+        if service_name in _PROVIDERS:
+            return _PROVIDERS[service_name]
+
+        resource = Resource.create({"service.name": service_name})
+        provider = TracerProvider(resource=resource)
+        provider.add_span_processor(_SHARED_RECORDER)
+
+        otlp_endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "").strip()
+        if otlp_endpoint:
+            exporter = OTLPSpanExporter(endpoint=otlp_endpoint, timeout=3)
+            provider.add_span_processor(BatchSpanProcessor(exporter))
+
+        # Only set the global TracerProvider once; in single-process local mode,
+        # microservices share the same process and still emit spans via _SHARED_RECORDER.
+        if isinstance(trace.get_tracer_provider(), trace.ProxyTracerProvider):
+            trace.set_tracer_provider(provider)
+
+        _PROVIDERS[service_name] = provider
+        return provider
+
+
+def get_tracer(name: str, service_name: str | None = None) -> trace.Tracer:
+    if service_name:
+        provider = _PROVIDERS.get(service_name) or setup_telemetry(service_name)
+        return provider.get_tracer(name)
+    return trace.get_tracer(name)
+
+
+def inject_trace_headers(headers: dict[str, str] | None = None) -> dict[str, str]:
+    """Inject W3C traceparent / baggage headers into outbound HTTP requests."""
+    carrier = dict(headers or {})
+    inject(carrier)
+    return carrier
+
+
+def get_spans_for_run(run_id: str) -> list[dict[str, Any]]:
+    """Return all recorded OpenTelemetry spans associated with a given run_id."""
+    return _SHARED_RECORDER.get_spans(run_id=run_id)
+
+
+def install_fastapi_tracing_middleware(app: FastAPI, service_name: str) -> None:
+    """Extract incoming W3C traceparent headers and create a SERVER span per HTTP request."""
+
+    @app.middleware("http")
+    async def _otel_http_middleware(request: Request, call_next: Any) -> Any:
+        ctx = extract(dict(request.headers))
+        tracer = get_tracer(f"{service_name}.http", service_name=service_name)
+        span_name = f"{request.method} {request.url.path}"
+        with tracer.start_as_current_span(span_name, context=ctx, kind=SpanKind.SERVER) as span:
+            span.set_attribute("service.name", service_name)
+            span.set_attribute("http.method", request.method)
+            span.set_attribute("http.route", request.url.path)
+            run_id = request.headers.get("x-trip-run-id")
+            if run_id:
+                span.set_attribute("trip.run_id", run_id)
+            try:
+                response = await call_next(request)
+                span.set_attribute("http.status_code", response.status_code)
+                if response.status_code >= 500:
+                    span.set_status(StatusCode.ERROR, f"HTTP {response.status_code}")
+                return response
+            except Exception as exc:
+                span.record_exception(exc)
+                span.set_status(StatusCode.ERROR, str(exc))
+                raise

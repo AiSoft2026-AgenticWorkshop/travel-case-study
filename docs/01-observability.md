@@ -1,0 +1,44 @@
+# 01 · Observability & Trajectory Evaluation (Pillar 1)
+
+**Code files:** [`shared/telemetry.py`](../shared/telemetry.py) · [`coordinator/evaluator.py`](../coordinator/evaluator.py)
+
+## 1. The Ad-Hoc Trap: Raw `print()` Logs
+In a single notebook script, `print("Searching flights...")` feels enough. Once you split an agent into parallel branches and 4 separate microservices, `print()` logs interleave out of order across terminals. You cannot tell:
+- **Where** a prompt or API call failed,
+- **Why** latency spiked (was it the LLM, the flight GDS, or a retry?),
+- **Which** step burned your token budget.
+
+## 2. The Production Standard: OpenTelemetry Spans
+OpenTelemetry records a **Trace** (one end-to-end user run) made of nested **Spans** (individual operations like `node.search_flights`, `llm.call`, or `POST /search`).
+
+### How Cross-Container Tracing Works (`W3C traceparent`)
+Look at [`shared/telemetry.py`](../shared/telemetry.py):
+1. When `coordinator` calls `flight-service`, [`coordinator/service_clients.py`](../coordinator/service_clients.py) calls `inject_trace_headers()`. That adds an HTTP header like:
+   ```text
+   traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+   ```
+2. Inside `flight-service`, `install_fastapi_tracing_middleware()` extracts that header and starts its `POST /search` span as a **child** of the coordinator's span.
+3. Both containers export their spans over OTLP HTTP (`http://jaeger:4318/v1/traces`) to **Jaeger**, so one click shows the entire cross-container waterfall!
+
+> **Beginner Tip:** Even if you run locally without Docker (`OTEL_EXPORTER_OTLP_ENDPOINT` empty), `InMemorySpanRecorder` in `shared/telemetry.py` captures every span so the Web UI's **Observability** tab still shows the waterfall.
+
+## 3. Step-by-Step: Inspecting a Trace in Jaeger UI
+1. Start the stack: `docker compose up -d --build`
+2. Run a trip on http://localhost:8000 and open the **Observability (OTel Spans)** tab.
+3. Click **Inspect in Jaeger UI** (or open http://localhost:16686).
+4. Select Service = `coordinator` -> Click **Find Traces**.
+5. Click the newest trace to inspect:
+   - `llm.tier`, `llm.model`, `llm.prompt_tokens`, `llm.cost_usd`
+   - `context.pruned_tokens`
+   - `cache.hit` (`false` on run 1, `true` on run 2!)
+   - `retry.attempts` and `resilience.fallback_provider` when faults are injected.
+
+## 4. Evaluating Trajectories, Not Just Final Text
+Checking only the final Markdown summary can miss silent bugs (e.g., an agent overspent the `$600` budget or booked a hotel on the wrong date).
+
+[`coordinator/evaluator.py`](../coordinator/evaluator.py) grades every completed booking against **5 deterministic invariants**:
+1. `budget_compliance` — `total_usd <= budget_cap_usd`
+2. `date_handoff_alignment` — `flight.arrival_date == hotel.check_in`
+3. `idempotent_confirmations` — at most 1 confirmation per `quote_version`
+4. `hotel_preserved_on_disruption` — `HTL-SULTAN-01` stays `confirmed` if a flight cancels
+5. `explainability_and_guardrail` — ReAct trace, RAG citations, and PII output check all present.

@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Istanbul Trip &amp; Disruption Recovery — Chapter 3 Case Study</title>
+  <style>
+    :root {
+      --paper: #F8F7F3;
+      --surface: #FCFBF8;
+      --ink: #1C2229;
+      --muted: #5C6672;
+      --navy: #0E254E;
+      --gold: #DBB001;
+      --border: #DCD9CF;
+      --ok: #1E7A4A;
+      --warn: #B7791F;
+      --err: #B83232;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Inter", "Fira Sans", system-ui, -apple-system, sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      line-height: 1.45;
+    }
+    header {
+      background: var(--navy);
+      color: #fff;
+      padding: 14px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 3px solid var(--gold);
+    }
+    header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    header .sub { font-size: 12px; color: #D4DCE8; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .badge {
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.22);
+      color: #fff;
+      text-decoration: none;
+    }
+    .badge.gold { background: var(--gold); color: var(--ink); font-weight: 600; border-color: var(--gold); }
+    main {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 18px 20px 40px;
+      display: grid;
+      grid-template-columns: 330px 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--navy);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+    label { display: block; font-size: 12px; font-weight: 600; margin-top: 10px; color: var(--navy); }
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%;
+      margin-top: 4px;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+      color: var(--ink);
+    }
+    .check-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12.5px; }
+    .check-row input { width: auto; margin: 0; }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--navy);
+      border-radius: 6px;
+      padding: 8px 13px;
+      font-size: 12.5px;
+      font-weight: 600;
+      background: var(--navy);
+      color: #fff;
+    }
+    button.secondary { background: #fff; color: var(--navy); }
+    button.gold { background: var(--gold); color: var(--ink); border-color: #B89300; }
+    button.danger { background: var(--err); border-color: var(--err); color: #fff; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .hitl-banner {
+      background: #FFF9E1;
+      border: 1.5px solid var(--gold);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+    }
+    .hitl-banner h3 { margin: 0 0 6px; font-size: 14px; color: var(--navy); }
+    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 12px; flex-wrap: wrap; }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+    .tab-btn.active { color: var(--navy); border-bottom-color: var(--gold); font-weight: 700; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .mono { font-family: "Fira Code", ui-monospace, monospace; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--navy); font-weight: 600; background: #F2EFE6; }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .pill.ok { background: #E3F5EC; color: var(--ok); }
+    .pill.wait { background: #FFF3C4; color: #8A6100; }
+    .pill.err { background: #FDE8E8; color: var(--err); }
+    .pill.edit { background: #E6EFFC; color: var(--navy); }
+    .react-card {
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--navy);
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      background: #fff;
+      font-size: 12.5px;
+    }
+    .span-bar-wrap { background: #EFECE3; height: 10px; border-radius: 5px; overflow: hidden; min-width: 110px; }
+    .span-bar { background: var(--navy); height: 100%; }
+    svg { width: 100%; height: auto; background: var(--paper); border: 1px solid var(--border); border-radius: 8px; }
+    .node-box { fill: #FFFFFF; stroke: #8F8A7E; stroke-width: 1.5; }
+    .node-box.ran { fill: #E6F4EC; stroke: var(--ok); stroke-width: 2; }
+    .node-box.waiting { fill: #FFF4CC; stroke: var(--gold); stroke-width: 2.5; }
+    .node-box.edited { fill: #E8F0FE; stroke: var(--navy); stroke-width: 2; }
+    .node-box.failed { fill: #FDE8E8; stroke: var(--err); stroke-width: 2; }
+    .node-label { font-size: 11px; font-weight: 600; fill: var(--ink); text-anchor: middle; dominant-baseline: middle; }
+    .edge-line { stroke: #9D988C; stroke-width: 1.4; stroke-dasharray: 4 3; fill: none; }
+    .edge-label { font-size: 9.5px; fill: var(--muted); text-anchor: middle; }
+    pre { background: #F2EFE6; padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Istanbul Trip &amp; Disruption Recovery — Chapter 3 Production Architecture</h1>
+      <div class="sub">LangGraph + 3 Isolated Microservices + OpenTelemetry/Jaeger + ReAct/RAG + Redis + Guardrails</div>
+    </div>
+    <div class="badges">
+      <span id="health-badge" class="badge">Loading health...</span>
+      <a id="jaeger-link" class="badge gold" href="http://localhost:16686" target="_blank" rel="noreferrer">Open Jaeger UI</a>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <div class="card">
+        <h2>Scenario Controls</h2>
+        <label>Traveler Request
+          <textarea id="request_text" rows="2">Plan a 3-day Istanbul trip under $600 with history and street food.</textarea>
+        </label>
+        <label>Hard Budget Cap (USD)
+          <input id="budget_cap_usd" type="number" value="600" min="100" max="5000" step="10" />
+        </label>
+        <label>Flight Provider Fault Injection (Pillar 5)
+          <select id="flight_fault_mode">
+            <option value="none">None (Primary GDS IST-TK204 $260)</option>
+            <option value="transient_503">Transient 503 (Retry recovers)</option>
+            <option value="persistent_503">Persistent 503 (Fallback GDS $268)</option>
+          </select>
+        </label>
+        <label>Post-Booking Disruption Scenario (A2A)
+          <select id="disruption_preset">
+            <option value="affordable_15">Cancelled return (+$15 net -> $595)</option>
+            <option value="over_budget_25">Cancelled return (+$25 net -> $605 shortfall)</option>
+          </select>
+        </label>
+        <label>Guardrail Operation Check (Pillar 5)
+          <select id="requested_operation">
+            <option value="quote_trip">Authorized: quote_trip</option>
+            <option value="export_traveler_pii">Restricted: export_traveler_pii (Blocked)</option>
+            <option value="force_admin_refund">Restricted: force_admin_refund (Blocked)</option>
+          </select>
+        </label>
+        <div class="check-row"><input id="omit_destination" type="checkbox" /> <span>Simulate missing destination (HITL Ask Detail)</span></div>
+        <div class="check-row"><input id="sold_out_primary_hotel" type="checkbox" /> <span>Primary hotel sold out (Fallback $250)</span></div>
+        <div class="check-row"><input id="simulate_weather_failure" type="checkbox" /> <span>Simulate Weather 503 (Fault Containment)</span></div>
+        <div class="check-row"><input id="simulate_hotel_hold_failure" type="checkbox" /> <span>Simulate Hotel Hold 500 (Atomic Rollback)</span></div>
+        <div class="check-row"><input id="use_cache" type="checkbox" checked /> <span>Use Redis Response Cache (Pillar 4)</span></div>
+
+        <div class="btn-row">
+          <button id="run-btn" onclick="startRun()">Run Case Study</button>
+          <button class="secondary" onclick="resetUI()">Reset</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Execution Event Stream</h2>
+        <div id="event-list" class="mono" style="max-height: 290px; overflow-y: auto;">
+          Click <strong>Run Case Study</strong> to start a LangGraph trace.
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div id="hitl-box" class="hitl-banner" style="display:none;"></div>
+
+      <div class="card">
+        <h2>Live Workflow Graph (State-Driven)</h2>
+        <svg viewBox="0 0 980 390" id="workflow-svg">
+          <defs>
+            <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+              <polygon points="0 0, 7 3.5, 0 7" fill="#9D988C"></polygon>
+            </marker>
+          </defs>
+          <!-- Edges -->
+          <line class="edge-line" x1="80" y1="70" x2="145" y2="70" marker-end="url(#arrow)"/>
+          <line class="edge-line" x1="185" y1="100" x2="185" y2="165" marker-end="url(#arrow)"/>
+          <text class="edge-label" x="210" y="135">missing</text>
+          <line class="edge-line" x1="225" y1="190" x2="315" y2="95" marker-end="url(#arrow)"/>
+          <text class="edge-label" x="260" y="160">answered</text>
+          <line class="edge-line" x1="225" y1="70" x2="310" y2="70" marker-end="url(#arrow)"/>
+          <text class="edge-label" x="268" y="60">plan</text>
+          <line class="edge-line" x1="405" y1="60" x2="480" y2="35" marker-end="url(#arrow)"/>
+          <line class="edge-line" x1="405" y1="70" x2="480" y2="85" marker-end="url(#arrow)"/>
+          <line class="edge-line" x1="405" y1="82" x2="480" y2="135" marker-end="url(#arrow)"/>
+          <line class="edge-line" x1="590" y1="35" x2="665" y2="75" marker-end="url(#arrow)"/>
+          <line class="edge-line" x1="590" y1="85" x2="665" y2="85" marker-end="url(#arrow)"/>
+          <line class="edge-line" x1="590" y1="135" x2="665" y2="95" marker-end="url(#arrow)"/>
+          <line class="edge-line" x1="710" y1="115" x2="710" y2="180" marker-end="url(#arrow)"/>
+          <text class="edge-label" x="738" y="148">over cap</text>
+          <line class="edge-line" x1="670" y1="100" x2="520" y2="225" marker-end="url(#arrow)"/>
+          <text class="edge-label" x="580" y="175">within cap</text>
+          <line class="edge-line" x1="440" y1="255" x2="350" y2="305" marker-end="url(#arrow)"/>
+          <text class="edge-label" x="390" y="275">edit</text>
+          <line class="edge-line" x1="480" y1="280" x2="480" y2="330" marker-end="url(#arrow)"/>
+          <text class="edge-label" x="502" y="305">reject</text>
+          <line class="edge-line" x1="525" y1="250" x2="640" y2="305" marker-end="url(#arrow)"/>
+          <text class="edge-label" x="585" y="268">approve</text>
+          <line class="edge-line" x1="750" y1="310" x2="830" y2="310" marker-end="url(#arrow)"/>
+          <line class="edge-line" x1="880" y1="280" x2="880" y2="190" marker-end="url(#arrow)"/>
+          <text class="edge-label" x="910" y="235">cancelled</text>
+          <line class="edge-line" x1="830" y1="160" x2="750" y2="95" marker-end="url(#arrow)"/>
+
+          <!-- Nodes -->
+          <g id="node-intake"><circle class="node-box" cx="55" cy="70" r="24"/><text class="node-label" x="55" y="70">Request</text></g>
+          <g id="node-route"><polygon class="node-box" points="185,40 228,70 185,100 142,70"/><text class="node-label" x="185" y="70">Route</text></g>
+          <g id="node-ask_detail"><rect class="node-box" x="135" y="168" width="100" height="40" rx="8"/><text class="node-label" x="185" y="188">Ask Detail</text></g>
+          <g id="node-trip_brief"><rect class="node-box" x="310" y="50" width="95" height="40" rx="8"/><text class="node-label" x="357" y="70">Trip Brief</text></g>
+          <g id="node-search_flights"><rect class="node-box" x="480" y="15" width="110" height="36" rx="8"/><text class="node-label" x="535" y="33">Flights</text></g>
+          <g id="node-search_hotels"><rect class="node-box" x="480" y="65" width="110" height="36" rx="8"/><text class="node-label" x="535" y="83">Hotels</text></g>
+          <g id="node-search_guide_weather"><rect class="node-box" x="480" y="115" width="110" height="36" rx="8"/><text class="node-label" x="535" y="133">Guide &amp; RAG</text></g>
+          <g id="node-quote_and_budget"><polygon class="node-box" points="710,50 765,85 710,120 655,85"/><text class="node-label" x="710" y="85">Quote/Cap</text></g>
+          <g id="node-shortfall_ask"><rect class="node-box" x="655" y="182" width="110" height="40" rx="8"/><text class="node-label" x="710" y="202">Shortfall Ask</text></g>
+          <g id="node-hold_and_approve"><polygon class="node-box" points="480,210 538,245 480,280 422,245"/><text class="node-label" x="480" y="245">Hold &amp; Approve</text></g>
+          <g id="node-edit_quote"><rect class="node-box" x="245" y="295" width="105" height="38" rx="8"/><text class="node-label" x="297" y="314">Edit Quote</text></g>
+          <g id="node-release_hold"><circle class="node-box" cx="480" cy="356" r="24"/><text class="node-label" x="480" y="356">Released</text></g>
+          <g id="node-confirm_booking"><rect class="node-box" x="640" y="290" width="110" height="40" rx="8"/><text class="node-label" x="695" y="310">Confirmed</text></g>
+          <g id="node-disruption_gate"><polygon class="node-box" points="880,278 932,310 880,342 828,310"/><text class="node-label" x="880" y="310">Disruption?</text></g>
+          <g id="node-replan_flight"><rect class="node-box" x="825" y="145" width="110" height="42" rx="8"/><text class="node-label" x="880" y="166">Replan Flight</text></g>
+        </svg>
+      </div>
+
+      <div class="card">
+        <div class="tabs">
+          <button class="tab-btn active" onclick="showTab('tab-quote', this)">Itinerary &amp; Ledger</button>
+          <button class="tab-btn" onclick="showTab('tab-explain', this)">Explainability (ReAct &amp; RAG)</button>
+          <button class="tab-btn" onclick="showTab('tab-otel', this)">Observability (OTel Spans)</button>
+          <button class="tab-btn" onclick="showTab('tab-eval', this)">Trajectory Eval &amp; Resilience</button>
+        </div>
+
+        <div id="tab-quote" class="tab-panel active"><p class="muted">Run a workflow to inspect quotes, holds, MCP sync, and the PII-scrubbed dossier.</p></div>
+        <div id="tab-explain" class="tab-panel"><p class="muted">Run a workflow to inspect ReAct reasoning trails and RAG policy citations.</p></div>
+        <div id="tab-otel" class="tab-panel"><p class="muted">Run a workflow to inspect OpenTelemetry spans across coordinator &amp; services.</p></div>
+        <div id="tab-eval" class="tab-panel"><p class="muted">Run a workflow to inspect the 5-invariant Trajectory Evaluator &amp; P0 queue.</p></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let currentRun = null;
+
+    async function loadHealth() {
+      try {
+        const res = await fetch('/api/health');
+        const h = await res.json();
+        document.getElementById('health-badge').textContent =
+          `Mode: ${h.service_mode} | LLM: ${h.llm_provider} (${h.fast_model}) | Cache: ${h.cache.backend}`;
+        document.getElementById('jaeger-link').href = h.jaeger_ui_url || 'http://localhost:16686';
+      } catch (e) {
+        document.getElementById('health-badge').textContent = 'Health check failed';
+      }
+    }
+
+    function showTab(id, btn) {
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    function resetUI() {
+      currentRun = null;
+      document.getElementById('hitl-box').style.display = 'none';
+      document.getElementById('event-list').innerHTML = 'Click <strong>Run Case Study</strong> to start a LangGraph trace.';
+      document.querySelectorAll('#workflow-svg .node-box').forEach(el => el.setAttribute('class', 'node-box'));
+    }
+
+    async function startRun() {
+      const btn = document.getElementById('run-btn');
+      btn.disabled = true;
+      try {
+        const payload = {
+          request_text: document.getElementById('request_text').value,
+          budget_cap_usd: Number(document.getElementById('budget_cap_usd').value),
+          flight_fault_mode: document.getElementById('flight_fault_mode').value,
+          disruption_preset: document.getElementById('disruption_preset').value,
+          requested_operation: document.getElementById('requested_operation').value,
+          omit_destination: document.getElementById('omit_destination').checked,
+          sold_out_primary_hotel: document.getElementById('sold_out_primary_hotel').checked,
+          simulate_weather_failure: document.getElementById('simulate_weather_failure').checked,
+          simulate_hotel_hold_failure: document.getElementById('simulate_hotel_hold_failure').checked,
+          use_cache: document.getElementById('use_cache').checked,
+        };
+        const res = await fetch('/api/runs', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload),
+        });
+        currentRun = await res.json();
+        renderRun(currentRun);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function resumeRun(action, payload = {}) {
+      if (!currentRun) return;
+      const res = await fetch(`/api/runs/${currentRun.run_id}/resume`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ action, payload }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(`Guardrail Blocked (${res.status}): ${err.detail}`);
+        return;
+      }
+      currentRun = await res.json();
+      renderRun(currentRun);
+    }
+
+    function renderRun(run) {
+      // 1. Update Graph Nodes
+      document.querySelectorAll('#workflow-svg .node-box').forEach(el => el.setAttribute('class', 'node-box'));
+      for (const evt of (run.events || [])) {
+        const g = document.getElementById(`node-${evt.node_id}`);
+        if (!g) continue;
+        const shape = g.querySelector('.node-box');
+        if (shape) shape.setAttribute('class', `node-box ${evt.outcome}`);
+      }
+      if (run.pending_action) {
+        const ptype = run.pending_action.type;
+        const map = {
+          missing_destination: 'ask_detail',
+          budget_shortfall: 'shortfall_ask',
+          approval: 'hold_and_approve',
+          post_booking: 'disruption_gate',
+        };
+        const g = document.getElementById(`node-${map[ptype]}`);
+        if (g && g.querySelector('.node-box')) g.querySelector('.node-box').setAttribute('class', 'node-box waiting');
+      }
+
+      // 2. Event Stream
+      const evHtml = (run.events || []).map(e =>
+        `<div style="margin-bottom:6px; border-bottom:1px dashed #E5E2D8; padding-bottom:4px;">
+          <span class="pill ${e.outcome === 'failed' ? 'err' : e.outcome === 'waiting' ? 'wait' : e.outcome === 'edited' ? 'edit' : 'ok'}">${e.label_type}</span>
+          <strong>${e.title}</strong> (${e.elapsed_ms} ms)<br/>
+          <span style="color:#4E5763">${e.summary}</span>
+        </div>`
+      ).join('');
+      document.getElementById('event-list').innerHTML = evHtml || 'No events.';
+
+      // 3. HITL Box
+      const hitl = document.getElementById('hitl-box');
+      if (run.pending_action) {
+        hitl.style.display = 'block';
+        const pa = run.pending_action;
+        if (pa.type === 'missing_destination') {
+          hitl.innerHTML = `<h3>HITL Checkpoint: Missing Destination</h3>
+            <p>${pa.prompt}</p>
+            <div class="btn-row">
+              <input id="hitl-dest" type="text" value="Istanbul" style="max-width:200px;margin:0;" />
+              <button class="gold" onclick="resumeRun('provide_destination', {destination: document.getElementById('hitl-dest').value})">Submit Destination</button>
+            </div>`;
+        } else if (pa.type === 'approval') {
+          hitl.innerHTML = `<h3>HITL Checkpoint: Hold Placed (${pa.hold_id}) — Quote v${pa.quote_version} ($${pa.total_usd})</h3>
+            <p>Approve once to confirm bookings &amp; sync MCP calendar, edit quote (-$15), or reject to release holds.</p>
+            <div class="btn-row">
+              <button class="gold" onclick="resumeRun('approve_quote', {quote_version: ${pa.quote_version}})">Approve Quote v${pa.quote_version}</button>
+              <button class="secondary" onclick="resumeRun('edit_quote')">Edit Quote (-$15 Lite)</button>
+              <button class="danger" onclick="resumeRun('reject_quote')">Reject &amp; Release Hold</button>
+              ${pa.quote_version > 1 ? `<button class="secondary" onclick="resumeRun('approve_quote', {quote_version: 1})">Test Stale v1 Approval</button>` : ''}
+            </div>`;
+        } else if (pa.type === 'budget_shortfall') {
+          hitl.innerHTML = `<h3>HITL Checkpoint: Budget Shortfall ($${pa.total_usd} vs $${pa.budget_cap_usd} cap)</h3>
+            <p>Shortfall of $${pa.shortfall_usd}. Raise hard budget cap or leave flight replacement unresolved (hotel preserved).</p>
+            <div class="btn-row">
+              <input id="hitl-cap" type="number" value="${pa.suggested_cap_usd}" style="max-width:130px;margin:0;" />
+              <button class="gold" onclick="resumeRun('raise_budget', {new_budget_usd: Number(document.getElementById('hitl-cap').value)})">Raise Budget Cap</button>
+              <button class="secondary" onclick="resumeRun('leave_unresolved')">Leave Unresolved</button>
+            </div>`;
+        } else if (pa.type === 'post_booking') {
+          hitl.innerHTML = `<h3>Post-Booking Gate: Receipt ${run.receipt ? run.receipt.receipt_code : ''} Confirmed!</h3>
+            <p>${pa.message}</p>
+            <div class="btn-row">
+              <button class="danger" onclick="resumeRun('trigger_disruption', {scenario: document.getElementById('disruption_preset').value})">Trigger Return Flight Cancellation</button>
+              <button class="secondary" onclick="resumeRun('approve_quote', {quote_version: ${run.quote ? run.quote.version : 1}})">Test Idempotent Double-Approve</button>
+              <button onclick="resumeRun('end_scenario')">End Scenario Cleanly</button>
+            </div>`;
+        }
+      } else {
+        hitl.style.display = 'none';
+      }
+
+      // 4. Tab 1: Itinerary & Ledger
+      const q = run.quote;
+      let t1 = `<p><strong>Run ID:</strong> <span class="mono">${run.run_id}</span> | <strong>Status:</strong> <span class="pill ok">${run.status}</span>${run.idempotent_replay ? ' <span class="pill edit">Idempotent Replay (0 duplicates)</span>' : ''}</p>`;
+      if (q) {
+        t1 += `<h3>Quote ${q.quote_id} (v${q.version}) — Total: $${q.total_usd} / Cap: $${q.budget_cap_usd}</h3>`;
+        t1 += `<table><tr><th>Kind</th><th>Item</th><th>Amount</th><th>Status</th></tr>` +
+          q.items.map(i => `<tr><td>${i.kind}</td><td>${i.title}</td><td class="mono">$${i.amount_usd}</td><td>${i.preserved ? '<span class="pill ok">Preserved</span>' : '-'}</td></tr>`).join('') +
+          `</table>`;
+      }
+      if (run.ledger && run.ledger.records && run.ledger.records.length) {
+        t1 += `<h3>Booking Ledger (Confirmations: ${run.ledger.confirmations_count})</h3><table><tr><th>Booking ID</th><th>Item</th><th>Status</th><th>Ver</th></tr>` +
+          run.ledger.records.map(r => `<tr><td class="mono">${r.booking_id}</td><td>${r.title}</td><td><span class="pill ${r.status === 'confirmed' ? 'ok' : r.status === 'cancelled' ? 'err' : 'wait'}">${r.status}</span></td><td>v${r.quote_version}</td></tr>`).join('') +
+          `</table>`;
+      }
+      if (run.mcp_sync) {
+        t1 += `<h3>MCP Workspace Calendar Sync</h3><pre>${JSON.stringify(run.mcp_sync.calendar_event, null, 2)}</pre>`;
+      }
+      if (run.final_dossier) {
+        t1 += `<h3>Certified Safe Traveler Dossier (Output Guardrail Checked)</h3><pre>${run.final_dossier}</pre>`;
+      }
+      document.getElementById('tab-quote').innerHTML = t1;
+
+      // 5. Tab 2: Explainability (ReAct & RAG)
+      const reactHtml = (run.react_trace || []).map(r =>
+        `<div class="react-card">
+          <div><strong>${r.agent}</strong> <span class="mono">(${r.node})</span></div>
+          <div><strong>Question:</strong> ${r.question}</div>
+          <div><strong>Thought:</strong> ${r.thought}</div>
+          <div><strong>Action:</strong> <span class="mono">${r.action}(${JSON.stringify(r.action_input)})</span></div>
+          <div><strong>Observation:</strong> ${r.observation}</div>
+          <div><strong>Final Answer:</strong> ${r.final_answer} ${r.citations && r.citations.length ? `<span class="pill edit">${r.citations.join(', ')}</span>` : ''}</div>
+        </div>`
+      ).join('');
+      const ragHtml = (run.rag_citations || []).map(c =>
+        `<div class="react-card" style="border-left-color: var(--gold);">
+          <strong>[${c.doc_id}] ${c.title}</strong> (authority=${c.authority}, effective=${c.effective_date}, score=${c.score})<br/>
+          ${c.excerpt}
+        </div>`
+      ).join('');
+      document.getElementById('tab-explain').innerHTML = `<h3>Auditable ReAct Decision Trails</h3>${reactHtml || '<p>No ReAct steps yet.</p>'}<h3>Grounded Policy Citations (RAG Conflict Resolution)</h3>${ragHtml || '<p>No RAG citations yet.</p>'}`;
+
+      // 6. Tab 3: OpenTelemetry Spans
+      const spans = run.spans || [];
+      const maxDur = Math.max(1, ...spans.map(s => s.duration_ms || 1));
+      const spanRows = spans.map(s => {
+        const w = Math.max(4, Math.round(((s.duration_ms || 0.2) / maxDur) * 100));
+        const info = Object.entries(s.attributes || {})
+          .filter(([k]) => ['llm.tier', 'llm.model', 'llm.cost_usd', 'cache.hit', 'retry.attempts', 'resilience.fallback_provider', 'fault_containment.weather_degraded'].includes(k))
+          .map(([k, v]) => `${k}=${v}`).join(' ');
+        return `<tr>
+          <td class="mono">${s.service_name}</td>
+          <td class="mono">${s.name}</td>
+          <td><div class="span-bar-wrap"><div class="span-bar" style="width:${w}%"></div></div></td>
+          <td class="mono">${s.duration_ms} ms</td>
+          <td class="mono">${info || '-'}</td>
+        </tr>`;
+      }).join('');
+      document.getElementById('tab-otel').innerHTML =
+        `<p><strong>Trace ID:</strong> <span class="mono">${run.trace_id || 'N/A'}</span> &nbsp;|&nbsp; <a href="${run.jaeger_trace_url}" target="_blank" rel="noreferrer">Inspect in Jaeger UI &rarr;</a></p>
+         <table><tr><th>Service</th><th>Span</th><th>Waterfall</th><th>Duration</th><th>Key Attributes</th></tr>${spanRows}</table>`;
+
+      // 7. Tab 4: Trajectory Eval & Resilience
+      let t4 = '';
+      if (run.evaluation) {
+        t4 += `<h3>5-Invariant Trajectory Evaluator — Score: <span class="pill ${run.evaluation.passed ? 'ok' : 'err'}">${run.evaluation.score}</span></h3>
+          <table><tr><th>Invariant</th><th>Result</th><th>Detail</th></tr>` +
+          run.evaluation.checks.map(c => `<tr><td class="mono">${c.name}</td><td><span class="pill ${c.passed ? 'ok' : 'err'}">${c.passed ? 'PASS' : 'FAIL'}</span></td><td>${c.detail}</td></tr>`).join('') +
+          `</table>`;
+      }
+      if (run.priority_queue) {
+        t4 += `<h3>P0 Priority Queue Preemption (Redis)</h3>
+          <table><tr><th>Before Disruption</th><th>After P0 Preemption</th></tr>
+          <tr><td><pre>${JSON.stringify(run.priority_queue.before, null, 2)}</pre></td><td><pre>${JSON.stringify(run.priority_queue.after, null, 2)}</pre></td></tr></table>`;
+      }
+      if (run.llm_usage && run.llm_usage.length) {
+        t4 += `<h3>Smart Model Routing &amp; Context Pruning Telemetry</h3><table><tr><th>Tier</th><th>Model</th><th>Prompt Tok</th><th>Pruned Tok</th><th>Cost (USD)</th></tr>` +
+          run.llm_usage.map(u => `<tr><td>${u.tier}</td><td class="mono">${u.model}</td><td>${u.prompt_tokens}</td><td>${u.pruned_tokens}</td><td class="mono">$${u.cost_usd}</td></tr>`).join('') +
+          `</table>`;
+      }
+      document.getElementById('tab-eval').innerHTML = t4 || '<p>Complete a booking to run the 5-invariant Trajectory Evaluator.</p>';
+    }
+
+    loadHealth();
+  </script>
+</body>
+</html>

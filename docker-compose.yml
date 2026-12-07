@@ -1,0 +1,141 @@
+# 6-Container Production Architecture for Istanbul Trip & Disruption Recovery
+# Separates "The Brain" (coordinator) from isolated "Hands" (flight, hotel, guide-weather),
+# backed by Redis (cache + P0 priority queue) and Jaeger (OpenTelemetry trace UI).
+# Guide: docs/03-isolation-docker.md
+
+services:
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    ports:
+      - "16686:16686" # Jaeger Web UI
+      - "4318:4318"   # OTLP HTTP trace receiver
+    networks:
+      - travel-net
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - travel-net
+
+  flight-service:
+    build:
+      context: .
+      dockerfile: services/flight_service/Dockerfile
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+      - AMADEUS_CLIENT_ID=${AMADEUS_CLIENT_ID:-}
+      - AMADEUS_CLIENT_SECRET=${AMADEUS_CLIENT_SECRET:-}
+    ports:
+      - "8001:8001"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      - jaeger
+    networks:
+      - travel-net
+
+  hotel-service:
+    build:
+      context: .
+      dockerfile: services/hotel_service/Dockerfile
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    ports:
+      - "8002:8002"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      - jaeger
+    networks:
+      - travel-net
+
+  guide-weather-service:
+    build:
+      context: .
+      dockerfile: services/guide_weather_service/Dockerfile
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+      - USE_LIVE_WEATHER=${USE_LIVE_WEATHER:-true}
+      - USE_LIVE_FX=${USE_LIVE_FX:-true}
+      - DATA_DIR=/app/data
+      - POLICIES_DIR=/app/data/policies
+    ports:
+      - "8003:8003"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      - jaeger
+    networks:
+      - travel-net
+
+  coordinator:
+    build:
+      context: .
+      dockerfile: coordinator/Dockerfile
+    environment:
+      - SERVICE_MODE=http
+      - FLIGHT_SERVICE_URL=http://flight-service:8001
+      - HOTEL_SERVICE_URL=http://hotel-service:8002
+      - GUIDE_WEATHER_SERVICE_URL=http://guide-weather-service:8003
+      - REDIS_URL=redis://redis:6379/0
+      - CHECKPOINT_DB_PATH=/app/data/checkpoints.db
+      - DATA_DIR=/app/data
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+      - JAEGER_UI_URL=http://localhost:16686
+      - LLM_PROVIDER=${LLM_PROVIDER:-mock}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-}
+      - FAST_MODEL=${FAST_MODEL:-gemini-2.5-flash}
+      - REASONING_MODEL=${REASONING_MODEL:-gemini-2.5-pro}
+    ports:
+      - "${COORDINATOR_PORT:-8000}:8000"
+    mem_limit: 512m
+    volumes:
+      - checkpoint_data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      redis:
+        condition: service_healthy
+      flight-service:
+        condition: service_healthy
+      hotel-service:
+        condition: service_healthy
+      guide-weather-service:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    networks:
+      - travel-net
+
+volumes:
+  checkpoint_data:
+
+networks:
+  travel-net:
+    driver: bridge

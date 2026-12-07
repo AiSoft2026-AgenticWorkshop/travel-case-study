@@ -131,3 +131,20 @@ def test_get_otlp_endpoints_parses_and_deduplicates(monkeypatch: pytest.MonkeyPa
         "http://jaeger:4318/v1/traces",
         "http://phoenix:6006/v1/traces",
     ]
+
+
+@pytest.mark.asyncio
+async def test_health_and_inspector_probes_do_not_emit_otel_spans(client: AsyncClient) -> None:
+    from services.flight_service.main import app as flight_app
+    from shared.telemetry import _SHARED_RECORDER
+
+    before_count = len(_SHARED_RECORDER.get_spans())
+
+    assert (await client.get("/api/health")).status_code == 200
+    assert (await client.get("/")).status_code == 200
+    async with AsyncClient(transport=ASGITransport(app=flight_app), base_url="http://flight") as fc:
+        assert (await fc.get("/health")).status_code == 200
+        assert (await fc.get("/inspector")).status_code == 200
+
+    new_spans = _SHARED_RECORDER.get_spans()[before_count:]
+    assert new_spans == []

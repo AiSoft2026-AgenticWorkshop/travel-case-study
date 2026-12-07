@@ -12,6 +12,7 @@ Learn more in the educational guide:
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 from collections import deque
@@ -24,6 +25,7 @@ from opentelemetry.propagate import extract, inject
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.sdk.trace.sampling import Decision, ParentBased, Sampler, SamplingResult
 from opentelemetry.trace import SpanKind, StatusCode
 
 
@@ -105,6 +107,29 @@ def get_otlp_endpoints() -> list[str]:
     return unique
 
 
+class _IgnoreProbesSampler(Sampler):
+    """Drop noisy probe/UI root traces (and their FastAPI child spans via ParentBased)."""
+
+    def should_sample(
+        self,
+        parent_context: Any,
+        trace_id: int,
+        name: str,
+        kind: Any = None,
+        attributes: Any = None,
+        links: Any = None,
+        trace_state: Any = None,
+    ) -> SamplingResult:
+        attrs = attributes or {}
+        path = attrs.get("url.path") or attrs.get("http.route")
+        if path in _IGNORED_TRACE_PATHS:
+            return SamplingResult(Decision.DROP)
+        return SamplingResult(Decision.RECORD_AND_SAMPLE)
+
+    def get_description(self) -> str:
+        return "IgnoreProbesSampler"
+
+
 def setup_telemetry(service_name: str) -> TracerProvider:
     """Configure OpenTelemetry TracerProvider with OTLP HTTP exporters (Jaeger + Phoenix) + in-memory recorder."""
     with _LOCK:
@@ -118,7 +143,7 @@ def setup_telemetry(service_name: str) -> TracerProvider:
                 "openinference.project.name": project_name,
             }
         )
-        provider = TracerProvider(resource=resource)
+        provider = TracerProvider(resource=resource, sampler=ParentBased(root=_IgnoreProbesSampler()))
         provider.add_span_processor(_SHARED_RECORDER)
 
         for otlp_endpoint in get_otlp_endpoints():
@@ -153,11 +178,32 @@ def get_spans_for_run(run_id: str) -> list[dict[str, Any]]:
     return _SHARED_RECORDER.get_spans(run_id=run_id)
 
 
+_IGNORED_TRACE_PATHS = frozenset({"/health", "/api/health", "/inspector", "/favicon.ico", "/"})
+_QUIET_ACCESS_SUBSTRINGS = ("GET /health ", "GET /api/health ", "GET /inspector ", "GET /favicon.ico ")
+
+
+class _QuietProbeAccessFilter(logging.Filter):
+    """Suppress noisy container healthcheck and 2s inspector polling lines from uvicorn access logs."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        msg = record.getMessage()
+        return not any(sub in msg for sub in _QUIET_ACCESS_SUBSTRINGS)
+
+
+def _install_quiet_access_log_filter() -> None:
+    logger = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, _QuietProbeAccessFilter) for f in logger.filters):
+        logger.addFilter(_QuietProbeAccessFilter())
+
+
 def install_fastapi_tracing_middleware(app: FastAPI, service_name: str) -> None:
     """Extract incoming W3C traceparent headers and create a SERVER span per HTTP request."""
+    _install_quiet_access_log_filter()
 
     @app.middleware("http")
     async def _otel_http_middleware(request: Request, call_next: Any) -> Any:
+        if request.url.path in _IGNORED_TRACE_PATHS:
+            return await call_next(request)
         ctx = extract(dict(request.headers))
         tracer = get_tracer(f"{service_name}.http", service_name=service_name)
         span_name = f"{request.method} {request.url.path}"
